@@ -1,0 +1,449 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Cancel01Icon, Robot01Icon, UserIcon } from "@hugeicons/core-free-icons"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Input } from "@ui-sdk/react/input"
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from "@ui-sdk/react/accordion"
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { Configurator } from "./Configurator"
+import { START, STANDTYPEN, type StandConfig } from "./config"
+import { euro, positionen, preisrahmen } from "./pricing"
+import { abonniereProtokoll, agent, type Eintrag } from "./agent"
+import type { Szene } from "./Booth3D"
+
+const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
+
+/** Hier später den n8n-Webhook eintragen. Solange leer, wird nichts verschickt. */
+const ANFRAGE_WEBHOOK = ""
+
+type Variante = "a" | "b" | "c"
+const VARIANTEN: { value: Variante; label: string; szene: Szene }[] = [
+  {
+    value: "a",
+    label: "Hallenlicht",
+    szene: { bg: "#E6E9ED", halle: "#E1E5E9", gang: "#D6DBE0", gridCell: "#CBD1D7", gridSection: "#B4BBC2", hemi: 1.1, nacht: false },
+  },
+  {
+    value: "b",
+    label: "Nachtaufbau",
+    szene: { bg: "#0B0E13", halle: "#10141A", gang: "#151A21", gridCell: "#1B222C", gridSection: "#26314A", hemi: 0.75, nacht: true },
+  },
+  {
+    value: "c",
+    label: "Kobalt",
+    szene: { bg: "#2233D0", halle: "#2536D3", gang: "#3042DA", gridCell: "#3546DC", gridSection: "#4E5EE4", hemi: 1.05, nacht: false },
+  },
+]
+
+function ladeVariante(): Variante {
+  try {
+    const v = localStorage.getItem("messestand-variante")
+    if (v === "a" || v === "b" || v === "c") return v
+  } catch {
+    /* ohne Speicher geht es auch */
+  }
+  return "b"
+}
+
+function Kopf({ kiOffen, toggleKi }: { kiOffen: boolean; toggleKi: () => void }) {
+  return (
+    <header className="kopf">
+      <a href="#" className="marke" aria-label="messestand.now Startseite">
+        messestand<span className="marke-now">.now</span>
+      </a>
+      <nav className="flex items-center gap-6 text-[15px]" aria-label="Hauptnavigation">
+        <a href="#angebot" className="navlink hidden md:inline">Angebot</a>
+        <a href="#ablauf" className="navlink hidden md:inline">Ablauf</a>
+        <a href="#fragen" className="navlink hidden md:inline">Fragen</a>
+        <button type="button" className="ki-knopf" aria-expanded={kiOffen} aria-controls="ki-sidebar" onClick={toggleKi}>
+          <span className="ki-punkt" aria-hidden="true" />
+          <HugeiconsIcon icon={Robot01Icon} size={17} strokeWidth={1.8} />
+          <span>KI<span className="ki-knopf-rest">-Assistent</span></span>
+        </button>
+      </nav>
+    </header>
+  )
+}
+
+const VORFUEHRUNG: { ref: string; action: string; args: unknown[] }[][] = [
+  [{ ref: "Firmenname auf der Wand", action: "setValue", args: ["Nordlicht Robotics"] }],
+  [{ ref: "Standtyp", action: "setValue", args: ["kopf"] }],
+  [{ ref: "Breite", action: "setValue", args: [9] }],
+  [{ ref: "Tiefe", action: "setValue", args: [6] }],
+  [{ ref: "Primärfarbe", action: "setValue", args: ["#E8604C"] }],
+  [{ ref: "Sekundärfarbe", action: "setValue", args: ["#1F2A44"] }],
+  [{ ref: "Großbild", action: "setValue", args: ["beamer"] }],
+  [{ ref: "Theken", action: "setValue", args: [2] }],
+  [{ ref: "Stehtische", action: "setValue", args: [3] }],
+  [{ ref: "Stühle", action: "setValue", args: [8] }],
+  [{ ref: "Spots im Kranz", action: "setValue", args: [10] }],
+]
+
+function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => void }) {
+  const [log, setLog] = useState<Eintrag[]>([])
+  const [laeuft, setLaeuft] = useState(false)
+  useEffect(() => abonniereProtokoll(setLog), [])
+
+  const vorfuehren = useCallback(async () => {
+    setLaeuft(true)
+    if (window.matchMedia("(max-width: 900px)").matches) schliessen()
+    for (const steps of VORFUEHRUNG) {
+      await agent.act({ steps })
+      await new Promise((r) => setTimeout(r, 600))
+    }
+    setLaeuft(false)
+  }, [schliessen])
+
+  const mensch = log.filter((e) => e.wer === "mensch").length
+  const ki = log.filter((e) => e.wer === "agent").length
+
+  return (
+    <aside id="ki-sidebar" className="ki" data-offen={offen || undefined} aria-label="KI-Assistent" inert={!offen}>
+      <div className="ki-inhalt">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="ki-titel">KI-Assistent</h2>
+          <button type="button" className="ki-zu" onClick={schliessen} aria-label="KI-Assistent ausblenden">
+            <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} />
+          </button>
+        </div>
+        <p className="ki-text">
+          Diese Seite bietet Assistenten wie ChatGPT eigene Werkzeuge an. Der Assistent liest, was es gibt, und stellt den
+          Stand direkt ein. Den Preis rechnet die Seite. Abschicken kannst nur du.
+        </p>
+        <blockquote className="ki-prompt">
+          „Plan mir einen Kopfstand, 9 × 6 m, mit Beamer, zwei Theken, drei Stehtischen, acht Stühlen für Vorträge und zehn Spots. In Koralle und Nachtblau,
+          für Nordlicht Robotics.“
+        </blockquote>
+        <Button className="knopf knopf-akzent w-full" onClick={vorfuehren} disabled={laeuft}>
+          {laeuft ? "Assistent plant gerade" : "Assistent vorführen"}
+        </Button>
+        <p className="ki-klein">Nutzt dieselben Werkzeuge, die ChatGPT über WebMCP bekommt.</p>
+
+        <div className="protokoll-kopf">
+          <p>Wer hat was geändert</p>
+          <p className="zahl flex gap-1.5">
+            <span className="tag tag-mensch">Mensch {mensch}</span>
+            <span className="tag tag-agent">Agent {ki}</span>
+          </p>
+        </div>
+        <ol className="protokoll-liste" aria-live="polite">
+          {log.length === 0 && <li className="protokoll-leer">Stell etwas am Stand um oder lass den Assistenten planen.</li>}
+          <AnimatePresence initial={false}>
+            {log.map((e) => (
+              <motion.li
+                key={e.id}
+                className="protokoll-zeile"
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+              >
+                <span className={`tag ${e.wer === "agent" ? "tag-agent" : "tag-mensch"}`}>
+                  <HugeiconsIcon icon={e.wer === "agent" ? Robot01Icon : UserIcon} size={13} strokeWidth={1.8} />
+                  {e.wer === "agent" ? "Agent" : "Mensch"}
+                </span>
+                <span className="protokoll-was">{e.was}</span>
+                <time className="zahl protokoll-zeit">
+                  {e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                </time>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ol>
+      </div>
+    </aside>
+  )
+}
+
+function PreisBox({ c }: { c: StandConfig }) {
+  const p = preisrahmen(c)
+  return (
+    <div className="preis" aria-live="polite">
+      <div className="preis-text">
+        <p className="preis-label">Preisrahmen Standbau</p>
+        <p className="zahl preis-wert">
+          {euro(p.von)} <span className="preis-bis">bis</span> {euro(p.bis)}
+        </p>
+      </div>
+      <a href="#angebot" className="knopf knopf-akzent">
+        Angebot anfordern
+      </a>
+    </div>
+  )
+}
+
+function Hero({
+  c,
+  set,
+  kiOffen,
+  setKiOffen,
+  variante,
+  setVariante,
+}: {
+  c: StandConfig
+  set: <K extends keyof StandConfig>(k: K, v: StandConfig[K]) => void
+  kiOffen: boolean
+  setKiOffen: (v: boolean) => void
+  variante: Variante
+  setVariante: (v: Variante) => void
+}) {
+  const reduce = useReducedMotion()
+  const szene = VARIANTEN.find((v) => v.value === variante)!.szene
+  return (
+    <section className="hero" data-ki={kiOffen || undefined} aria-label="Konfigurator">
+      <KiSidebar offen={kiOffen} schliessen={() => setKiOffen(false)} />
+      <div className="buehne">
+        <Suspense fallback={<div className="h-full w-full" />}>
+          <Booth3D c={c} szene={szene} />
+        </Suspense>
+        <motion.div
+          className="hero-text"
+          initial={reduce ? false : { opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8, ease: [0.2, 0.7, 0.2, 1], delay: 0.2 }}
+        >
+          <h1 className="hero-titel">Plan deinen Messestand in 3D.</h1>
+          <p className="hero-sub">
+            Mit deinem Logo, deinen Farben und deinen Motiven. Der Preisrahmen rechnet live mit, das Angebot kommt per E-Mail.
+          </p>
+        </motion.div>
+        {!kiOffen && (
+          <button type="button" className="ki-lasche" onClick={() => setKiOffen(true)} aria-controls="ki-sidebar" aria-expanded={false}>
+            <HugeiconsIcon icon={Robot01Icon} size={16} strokeWidth={1.8} />
+            KI-Assistent
+          </button>
+        )}
+        <div className="buehne-fuss">
+          <SegmentedControl
+            aria-label="Design-Variante"
+            value={variante}
+            onValueChange={(v) => v && setVariante(v as Variante)}
+            className="segmente varianten"
+          >
+            <SegmentedControlIndicator className="segmente-indikator" />
+            {VARIANTEN.map((v) => (
+              <SegmentedControlItem key={v.value} value={v.value} className="segment">
+                {v.value.toUpperCase()}<span className="v-name"> {v.label}</span>
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <p className="buehne-hinweis">Ziehen zum Drehen</p>
+        </div>
+      </div>
+      <aside className="panel" aria-label="Stand zusammenstellen">
+        <div className="panel-scroll">
+          <Configurator c={c} set={set} />
+        </div>
+        <PreisBox c={c} />
+      </aside>
+    </section>
+  )
+}
+
+function Angebot({ c }: { c: StandConfig }) {
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [messe, setMesse] = useState("")
+  const [status, setStatus] = useState<"offen" | "vorschau" | "gesendet" | "fehler">("offen")
+  const [fehler, setFehler] = useState("")
+  const p = preisrahmen(c)
+  const typ = STANDTYPEN.find((s) => s.value === c.typ)!.label
+
+  async function absenden() {
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email)) {
+      setFehler("Bitte trag deinen Namen und eine gültige E-Mail-Adresse ein.")
+      return
+    }
+    setFehler("")
+    if (!ANFRAGE_WEBHOOK) {
+      setStatus("vorschau")
+      return
+    }
+    try {
+      const r = await fetch(ANFRAGE_WEBHOOK, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, messe, stand: { ...c, logo: !!c.logo, motivRueck: !!c.motivRueck, motivLinks: !!c.motivLinks, motivRechts: !!c.motivRechts }, preisrahmen: p }),
+      })
+      setStatus(r.ok ? "gesendet" : "fehler")
+    } catch {
+      setStatus("fehler")
+    }
+  }
+
+  return (
+    <section id="angebot" className="abschnitt">
+      <div className="raster">
+        <div>
+          <h2 className="titel-2">Dein Angebot</h2>
+          <p className="fliess mt-4">
+            Das bekommst du per E-Mail: jede Position mit Preis, einen Grundriss und die 3D-Ansicht deines Stands. Die
+            Standmiete beim Veranstalter ist nicht enthalten.
+          </p>
+          <div className="beleg mt-8" aria-label="Zusammenfassung deines Stands">
+            <div className="beleg-kopf">
+              <span className="beleg-farben" aria-hidden="true">
+                <span style={{ background: c.farbe1 }} />
+                <span style={{ background: c.farbe2 }} />
+              </span>
+              <p>
+                {typ}stand, {c.breite} × {c.tiefe} m{c.firma.trim() ? `, ${c.firma.trim()}` : ""}
+              </p>
+            </div>
+            <ul>
+              {positionen(c).map((pos) => (
+                <li key={pos.label} className="beleg-zeile">
+                  <span>{pos.label}</span>
+                  <span className="zahl">{euro(pos.betrag)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="beleg-summe">
+              <span>Preisrahmen</span>
+              <span className="zahl">
+                {euro(p.von)} bis {euro(p.bis)}
+              </span>
+            </p>
+            <p className="beleg-fuss">Demo-Preise. Das Angebot rechnet mit deiner Messe und deinem Termin.</p>
+          </div>
+        </div>
+
+        <form className="formular" onSubmit={(e) => e.preventDefault()} noValidate>
+          {status === "offen" || status === "fehler" ? (
+            <>
+              <Field className="flex flex-col gap-2">
+                <FieldLabel className="feld-label">Dein Name</FieldLabel>
+                <Input value={name} onValueChange={setName} autoComplete="name" className="textfeld" />
+              </Field>
+              <Field className="flex flex-col gap-2">
+                <FieldLabel className="feld-label">E-Mail für das Angebot</FieldLabel>
+                <Input type="email" value={email} onValueChange={setEmail} autoComplete="email" className="textfeld" />
+              </Field>
+              <Field className="flex flex-col gap-2">
+                <FieldLabel className="feld-label">Messe und Termin, falls schon klar</FieldLabel>
+                <Input value={messe} onValueChange={setMesse} placeholder="z. B. Hannover Messe, April" className="textfeld" />
+              </Field>
+              {fehler && <p className="feld-fehler" role="alert">{fehler}</p>}
+              {status === "fehler" && (
+                <p className="feld-fehler" role="alert">
+                  Die Anfrage ist nicht angekommen. Prüf deine Verbindung und versuch es noch einmal.
+                </p>
+              )}
+              <Button
+                className="knopf knopf-akzent mt-2 w-full"
+                onClick={absenden}
+                data-agent-confirm="Schickt die Anfrage mit deinem Namen und deiner E-Mail-Adresse an messestand.now"
+              >
+                Angebot anfordern
+              </Button>
+              <p className="feld-hint">Wir nutzen deine Angaben nur für dieses Angebot. Du bekommst keinen Newsletter.</p>
+            </>
+          ) : status === "vorschau" ? (
+            <div role="status" className="flex flex-col gap-3">
+              <h3 className="titel-3">Fast geschafft</h3>
+              <p className="fliess">Das ist eine Vorschau. Der Versand ist noch nicht angeschlossen, deshalb wurde nichts verschickt.</p>
+              <button type="button" className="knopf knopf-leise self-start" onClick={() => setStatus("offen")}>
+                Zurück zum Formular
+              </button>
+            </div>
+          ) : (
+            <div role="status" className="flex flex-col gap-3">
+              <h3 className="titel-3">Angebot angefordert</h3>
+              <p className="fliess">Du bekommst es in den nächsten Minuten an {email}.</p>
+            </div>
+          )}
+        </form>
+      </div>
+    </section>
+  )
+}
+
+function Ablauf() {
+  const schritte = [
+    { t: "Stand zusammenstellen", d: "Fläche, Marke, Motive, Medien und Möbel. Der Preisrahmen rechnet live mit." },
+    { t: "Angebot im Postfach", d: "Mit allen Positionen, Grundriss und 3D-Ansicht. Ohne Anruf, ohne Wartezeit." },
+    { t: "Abstimmen und aufbauen", d: "Du gibst frei, wir planen Druck, Logistik und Aufbau bis zur Eröffnung." },
+  ]
+  return (
+    <section id="ablauf" className="abschnitt">
+      <h2 className="titel-2">Ablauf</h2>
+      <ol className="ablauf">
+        {schritte.map((s, i) => (
+          <li key={s.t} className="ablauf-schritt">
+            <span className="ablauf-nr zahl" aria-hidden="true">{i + 1}</span>
+            <h3 className="titel-3">{s.t}</h3>
+            <p className="fliess">{s.d}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Fragen() {
+  const fragen = [
+    { q: "Ist die Standmiete enthalten?", a: "Nein. Der Preisrahmen gilt für Standbau, Ausstattung, Grafik, Medien und Licht. Die Fläche mietest du beim Veranstalter." },
+    { q: "Wie genau ist der Preisrahmen?", a: "Er zeigt die Größenordnung. Das Angebot rechnet mit deiner Messe, deinem Termin und deinen Druckdaten. Auf dieser Demo sind alle Preise Beispielwerte." },
+    { q: "Was passiert mit meinem Logo und meinen Motiven?", a: "Sie bleiben in deinem Browser, solange du planst. Erst wenn du das Angebot anforderst, gehen sie mit." },
+    { q: "Welche Assistenten können die Seite bedienen?", a: "Alle, die WebMCP unterstützen, etwa der Browser in der ChatGPT-Desktop-App. Andere Assistenten bedienen die Seite wie ein Mensch, nur langsamer." },
+  ]
+  return (
+    <section id="fragen" className="abschnitt">
+      <h2 className="titel-2">Fragen</h2>
+      <Accordion className="fragen">
+        {fragen.map((f) => (
+          <AccordionItem key={f.q} value={f.q} className="frage">
+            <AccordionHeader>
+              <AccordionTrigger className="frage-trigger">
+                {f.q}
+                <svg viewBox="0 0 16 16" aria-hidden="true" className="frage-icon"><path d="M4 6l4 4 4-4" /></svg>
+              </AccordionTrigger>
+            </AccordionHeader>
+            <AccordionPanel className="frage-panel">
+              <p className="fliess pb-5">{f.a}</p>
+            </AccordionPanel>
+          </AccordionItem>
+        ))}
+      </Accordion>
+    </section>
+  )
+}
+
+export function App() {
+  const [c, setC] = useState<StandConfig>(START)
+  const [kiOffen, setKiOffen] = useState(false)
+  const [variante, setVarianteState] = useState<Variante>(ladeVariante)
+  const set = useCallback(<K extends keyof StandConfig>(k: K, v: StandConfig[K]) => {
+    setC((alt) => ({ ...alt, [k]: v }))
+  }, [])
+  const setVariante = (v: Variante) => {
+    setVarianteState(v)
+    try {
+      localStorage.setItem("messestand-variante", v)
+    } catch {
+      /* egal */
+    }
+  }
+  useEffect(() => {
+    document.documentElement.dataset.variante = variante
+  }, [variante])
+
+  return (
+    <>
+      <Kopf kiOffen={kiOffen} toggleKi={() => setKiOffen((o) => !o)} />
+      <main>
+        <Hero c={c} set={set} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} />
+        <Angebot c={c} />
+        <Ablauf />
+        <Fragen />
+      </main>
+      <footer className="fuss">
+        <p>
+          messestand.now ist eine Demo von <a href="https://digitalwert.de" className="underline">digitalwert</a> für
+          plygrnd.dev. Alle Preise sind Beispielwerte.
+        </p>
+      </footer>
+    </>
+  )
+}

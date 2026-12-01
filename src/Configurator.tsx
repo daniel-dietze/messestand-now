@@ -1,0 +1,536 @@
+import { useEffect, useState, type ReactNode } from "react"
+import { Button } from "@ui-sdk/react/button"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
+import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/react/slider"
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+} from "@ui-sdk/react/number-input"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
+import { Radio, RadioGroup } from "@ui-sdk/react/radio"
+import { Input } from "@ui-sdk/react/input"
+import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input"
+import {
+  BILDSTILE,
+  BOEDEN,
+  WAND_NAME,
+  motivFeld,
+  wandListe,
+  GROSSBILD,
+  GROSSBILD_POS,
+  HOEHEN,
+  PALETTEN,
+  STANDTYPEN,
+  istHex,
+  waende,
+  type Bildstil,
+  type Boden,
+  type WandId,
+  type Grossbild,
+  type GrossbildPos,
+  type Hoehe,
+  type StandConfig,
+  type StandTyp,
+} from "./config"
+import { ladeSchrift } from "./grafik"
+import { ladeGoogleSchrift, markeLesen, motiveErzeugen } from "./dienste"
+
+type Set = <K extends keyof StandConfig>(key: K, value: StandConfig[K]) => void
+
+function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
+  return (
+    <section className="gruppe">
+      <h3 className="gruppe-titel">{titel}</h3>
+      <div className="flex flex-col gap-4">{children}</div>
+    </section>
+  )
+}
+
+function Segmente<T extends string>({
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  label: string
+  value: T
+  items: { value: T; label: string; hint?: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <Field className="flex flex-col gap-2">
+      <FieldLabel className="feld-label">{label}</FieldLabel>
+      <SegmentedControl value={value} onValueChange={(v) => v && onChange(v as T)} className="segmente">
+        <SegmentedControlIndicator className="segmente-indikator" />
+        {items.map((i) => (
+          <SegmentedControlItem key={i.value} value={i.value} className="segment" title={i.hint}>
+            {i.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </Field>
+  )
+}
+
+function Regler({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <Field className="flex flex-col gap-2">
+      <div className="flex items-baseline justify-between">
+        <FieldLabel className="feld-label">{label}</FieldLabel>
+        <output className="zahl feld-wert">{value} m</output>
+      </div>
+      <Slider value={value} min={min} max={max} step={1} onValueChange={(v) => onChange(v as number)}>
+        <SliderControl className="regler">
+          <SliderTrack className="regler-spur">
+            <SliderIndicator className="regler-fuellung" />
+            <SliderThumb className="regler-knopf" />
+          </SliderTrack>
+        </SliderControl>
+      </Slider>
+    </Field>
+  )
+}
+
+function Anzahl({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <Field className="flex items-center justify-between gap-4">
+      <FieldLabel className="feld-label">{label}</FieldLabel>
+      <NumberInput value={value} min={0} max={max} step={1} onValueChange={(v) => onChange(v ?? 0)}>
+        <NumberInputGroup className="anzahl">
+          <NumberInputDecrement aria-label={`${label} weniger`} className="anzahl-knopf">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8" /></svg>
+          </NumberInputDecrement>
+          <NumberInputControl className="anzahl-feld zahl" />
+          <NumberInputIncrement aria-label={`${label} mehr`} className="anzahl-knopf">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8h8M8 4v8" /></svg>
+          </NumberInputIncrement>
+        </NumberInputGroup>
+      </NumberInput>
+    </Field>
+  )
+}
+
+function Schalter({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <Field className="flex items-center justify-between gap-4">
+      <div className="flex flex-col">
+        <FieldLabel className="feld-label">{label}</FieldLabel>
+        {hint && <FieldDescription className="feld-hint">{hint}</FieldDescription>}
+      </div>
+      <Switch checked={checked} onCheckedChange={(v) => onChange(v)} className="schalter">
+        <SwitchThumb className="schalter-knopf" />
+      </Switch>
+    </Field>
+  )
+}
+
+/** Datei hochladen, Vorschau zeigen, wieder entfernen. Alles bleibt im Browser. */
+function Upload({
+  label,
+  hint,
+  accept,
+  wert,
+  vorschau,
+  onDatei,
+  onEntfernen,
+}: {
+  label: string
+  hint: string
+  accept: string[]
+  wert: string | null
+  vorschau?: ReactNode
+  onDatei: (f: File) => void
+  onEntfernen: () => void
+}) {
+  const [fehler, setFehler] = useState("")
+  return (
+    <Field className="flex flex-col gap-2">
+      <FieldLabel className="feld-label">{label}</FieldLabel>
+      {wert ? (
+        <div className="upload-belegt">
+          <div className="upload-vorschau">{vorschau}</div>
+          <button type="button" className="upload-weg" onClick={onEntfernen}>
+            Entfernen
+          </button>
+        </div>
+      ) : (
+        <FileInput
+          accept={accept}
+          maxSize={15 * 1024 * 1024}
+          onValueChange={(v) => {
+            const f = Array.isArray(v) ? v[0] : (v as File | null)
+            if (f) {
+              setFehler("")
+              onDatei(f)
+            }
+          }}
+          onReject={() => setFehler("Diese Datei passt nicht. Erlaubt: " + accept.join(", ") + ", bis 15 MB.")}
+        >
+          <FileInputDropzone className="upload-zone">
+            <span className="text-[14px]">{hint}</span>
+            <FileInputTrigger className="upload-knopf">Datei wählen</FileInputTrigger>
+          </FileInputDropzone>
+        </FileInput>
+      )}
+      {fehler && <p className="feld-fehler" role="alert">{fehler}</p>}
+    </Field>
+  )
+}
+
+function FarbFeld({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value)
+  const [alt, setAlt] = useState(value)
+  if (value !== alt) {
+    setAlt(value)
+    setText(value)
+  }
+  return (
+    <Field className="flex flex-col gap-2">
+      <FieldLabel className="feld-label">{label}</FieldLabel>
+      <div className="farbe-zeile">
+        <label className="farbe-muster" style={{ background: istHex(value) ? value : "#ccc" }}>
+          <span className="sr-only">{label} auswählen</span>
+          <input type="color" value={istHex(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toUpperCase())} />
+        </label>
+        <Input
+          value={text}
+          maxLength={7}
+          onValueChange={(v) => {
+            setText(v)
+            const h = v.startsWith("#") ? v : `#${v}`
+            if (istHex(h)) onChange(h.toUpperCase())
+          }}
+          className="textfeld zahl"
+          spellCheck={false}
+        />
+      </div>
+    </Field>
+  )
+}
+
+/** Website eingeben, Farben, Schrift, Logo und Name übernehmen */
+function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; onBeschreibung: (b: string) => void }) {
+  const [url, setUrl] = useState("")
+  const [status, setStatus] = useState<"leer" | "laedt" | "fertig" | "fehler">("leer")
+  const [meldung, setMeldung] = useState("")
+
+  async function uebernehmen() {
+    if (!url.trim()) {
+      setStatus("fehler")
+      setMeldung("Trag zuerst die Adresse deiner Website ein.")
+      return
+    }
+    setStatus("laedt")
+    setMeldung("Website wird gelesen")
+    try {
+      const m = await markeLesen(url.trim())
+      set("farbe1", m.farbe1)
+      set("farbe2", m.farbe2)
+      if (m.logo) set("logo", m.logo)
+      if (m.name) set("firma", m.name)
+      onBeschreibung(m.beschreibung || "")
+      let schrift: string | null = null
+      if (m.schrift) {
+        schrift = await ladeGoogleSchrift(m.schrift)
+        if (schrift) {
+          set("schrift", schrift)
+          set("schriftName", `${schrift} (Google Fonts)`)
+        }
+      }
+      const teile = ["Farben", m.logo ? "Logo" : null, schrift ? `Schrift ${schrift}` : null, m.name ? "Name" : null].filter(Boolean)
+      setStatus("fertig")
+      setMeldung(`Übernommen: ${teile.join(", ")}.`)
+    } catch (e) {
+      setStatus("fehler")
+      setMeldung((e as Error).message)
+    }
+  }
+
+  return (
+    <Field className="flex flex-col gap-2">
+      <FieldLabel className="feld-label">Deine Website</FieldLabel>
+      <div className="flex gap-2">
+        <Input
+          value={url}
+          onValueChange={setUrl}
+          placeholder="deine-firma.de"
+          inputMode="url"
+          autoComplete="url"
+          className="textfeld"
+          onKeyDown={(e) => e.key === "Enter" && uebernehmen()}
+        />
+        <Button className="knopf knopf-klein" onClick={uebernehmen} disabled={status === "laedt"}>
+          {status === "laedt" ? "Liest" : "Übernehmen"}
+        </Button>
+      </div>
+      <FieldDescription className="feld-hint">
+        Wir lesen Farben, Schrift und Logo von deiner Startseite. Nur für deine eigene Marke.
+      </FieldDescription>
+      {meldung && (
+        <p className={status === "fehler" ? "feld-fehler" : "feld-ok"} role={status === "fehler" ? "alert" : "status"}>
+          {status === "laedt" && <span className="lade-punkt" aria-hidden="true" />}
+          {meldung}
+        </p>
+      )}
+      {status === "fertig" && c.logo && (
+        <div className="logo-vorschau" style={{ background: c.farbe1 }}>
+          <img src={c.logo} alt="Übernommenes Logo" />
+        </div>
+      )}
+    </Field>
+  )
+}
+
+/** Motive für alle Wände: erzeugen, je Wand neu machen, ersetzen oder entfernen */
+function MotivStudio({ c, set, beschreibung }: { c: StandConfig; set: Set; beschreibung: string }) {
+  const waende = wandListe(c)
+  const [laeuft, setLaeuft] = useState<WandId[] | null>(null)
+  const [sek, setSek] = useState(0)
+  const [fehler, setFehler] = useState("")
+
+  useEffect(() => {
+    if (!laeuft) return
+    setSek(0)
+    const t = setInterval(() => setSek((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [laeuft])
+
+  async function erzeugen(ids: WandId[]) {
+    const auswahl = waende.filter((w) => ids.includes(w.id))
+    if (!auswahl.length) return
+    setFehler("")
+    setLaeuft(ids)
+    try {
+      const motive = await motiveErzeugen({
+        marke: c.firma,
+        thema: c.thema,
+        beschreibung,
+        farbe1: c.farbe1,
+        farbe2: c.farbe2,
+        stil: c.bildstil,
+        waende: auswahl.map((w) => ({ id: w.id, breite: Math.round(w.breite * 10) / 10, hoehe: Math.round(w.hoehe * 10) / 10 })),
+      })
+      for (const [id, bild] of Object.entries(motive)) set(motivFeld(id as WandId), bild)
+      if (!Object.keys(motive).length) setFehler("Es kam kein Motiv zurück. Versuch es noch einmal.")
+    } catch (e) {
+      setFehler((e as Error).message)
+    } finally {
+      setLaeuft(null)
+    }
+  }
+
+  const schritt = sek < 8 ? "Prompts aus Marke und Thema bauen" : sek < 25 ? "Motive werden gemalt" : sek < 60 ? "Feinschliff im richtigen Wandformat" : "Gleich fertig"
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Field className="flex flex-col gap-2">
+        <FieldLabel className="feld-label">Thema der Kampagne</FieldLabel>
+        <Input
+          value={c.thema}
+          maxLength={160}
+          onValueChange={(v) => set("thema", v)}
+          placeholder="z. B. Hannover Messe, Robotik, Nachhaltigkeit"
+          className="textfeld"
+        />
+      </Field>
+      <Segmente<Bildstil> label="Bildstil" value={c.bildstil} items={BILDSTILE} onChange={(v) => set("bildstil", v)} />
+      <Button
+        className="knopf knopf-akzent w-full"
+        onClick={() => erzeugen(waende.map((w) => w.id))}
+        disabled={!!laeuft || !waende.length}
+        data-agent-confirm="Erzeugt neue Motive mit KI. Das kostet pro Wand ein paar Cent."
+      >
+        {laeuft ? `${schritt} … ${sek} s` : `Motive für ${waende.length === 1 ? "die Wand" : `alle ${waende.length} Wände`} erzeugen`}
+      </Button>
+      {laeuft && <p className="feld-hint" role="status">Das dauert etwa eine Minute. Du kannst solange weiter planen.</p>}
+      {fehler && <p className="feld-fehler" role="alert">{fehler}</p>}
+
+      <ul className="motiv-liste">
+        {waende.map((w) => {
+          const feld = motivFeld(w.id)
+          const bild = c[feld]
+          const ladeHier = laeuft?.includes(w.id)
+          return (
+            <li key={w.id} className="motiv-karte" data-laedt={ladeHier || undefined}>
+              <div className="motiv-bild" style={{ aspectRatio: `${Math.min(3, w.breite / w.hoehe)}`, background: c.farbe1 }}>
+                {bild ? <img src={bild} alt={`Motiv ${WAND_NAME[w.id]}`} /> : <span>Noch kein Motiv</span>}
+              </div>
+              <div className="motiv-info">
+                <p className="motiv-name">
+                  {WAND_NAME[w.id]}
+                  <span className="zahl">
+                    {String(Math.round(w.breite * 10) / 10).replace(".", ",")} × {String(Math.round(w.hoehe * 10) / 10).replace(".", ",")} m
+                  </span>
+                </p>
+                <div className="motiv-aktionen">
+                  <button type="button" className="mini-knopf" disabled={!!laeuft} onClick={() => erzeugen([w.id])}>
+                    {bild ? "Neu erzeugen" : "Erzeugen"}
+                  </button>
+                  <FileInput
+                    accept={["image/*"]}
+                    maxSize={15 * 1024 * 1024}
+                    onValueChange={(v) => {
+                      const f = Array.isArray(v) ? v[0] : (v as File | null)
+                      if (f) set(feld, URL.createObjectURL(f))
+                    }}
+                  >
+                    <FileInputTrigger className="mini-knopf">Eigenes Bild</FileInputTrigger>
+                  </FileInput>
+                  {bild && (
+                    <button type="button" className="mini-knopf" onClick={() => set(feld, null)}>
+                      Entfernen
+                    </button>
+                  )}
+                </div>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="feld-hint">Die KI malt ohne Text und Logo. Logo und Name setzt der Konfigurator darüber.</p>
+    </div>
+  )
+}
+
+const bild = (url: string | null, alt: string) => (url ? <img src={url} alt={alt} /> : null)
+
+export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
+  const [beschreibung, setBeschreibung] = useState("")
+  const palette = PALETTEN.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.label ?? ""
+
+  return (
+    <div className="flex flex-col">
+      <Gruppe titel="Fläche">
+        <Segmente<StandTyp> label="Standtyp" value={c.typ} items={STANDTYPEN} onChange={(v) => set("typ", v)} />
+        <p className="feld-hint -mt-2">{STANDTYPEN.find((s) => s.value === c.typ)?.hint}</p>
+        <Regler label="Breite" value={c.breite} min={3} max={12} onChange={(v) => set("breite", v)} />
+        <Regler label="Tiefe" value={c.tiefe} min={3} max={8} onChange={(v) => set("tiefe", v)} />
+        <Segmente<Hoehe> label="Wandhöhe" value={c.hoehe} items={HOEHEN} onChange={(v) => set("hoehe", v)} />
+      </Gruppe>
+
+      <Gruppe titel="Marke">
+        <WebsiteImport c={c} set={set} onBeschreibung={setBeschreibung} />
+        <Upload
+          label="Logo"
+          hint="SVG oder PNG mit transparentem Hintergrund"
+          accept={["image/svg+xml", "image/png", "image/webp", ".svg", ".png", ".webp"]}
+          wert={c.logo}
+          vorschau={<div className="logo-vorschau" style={{ background: c.farbe1 }}>{bild(c.logo, "Dein Logo")}</div>}
+          onDatei={(f) => set("logo", URL.createObjectURL(f))}
+          onEntfernen={() => set("logo", null)}
+        />
+        <Field className="flex flex-col gap-2">
+          <FieldLabel className="feld-label">Firmenname auf der Wand</FieldLabel>
+          <Input value={c.firma} maxLength={32} onValueChange={(v) => set("firma", v)} className="textfeld" />
+        </Field>
+        <Field className="flex flex-col gap-2">
+          <FieldLabel className="feld-label">Farbpalette</FieldLabel>
+          <RadioGroup
+            value={palette}
+            onValueChange={(v) => {
+              const p = PALETTEN.find((x) => x.label === v)
+              if (p) {
+                set("farbe1", p.farbe1)
+                set("farbe2", p.farbe2)
+              }
+            }}
+            className="flex flex-wrap gap-2"
+          >
+            {PALETTEN.map((p) => (
+              <Radio key={p.label} value={p.label} aria-label={p.label} title={p.label} className="palette">
+                <span style={{ background: p.farbe1 }} />
+                <span style={{ background: p.farbe2 }} />
+              </Radio>
+            ))}
+          </RadioGroup>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <FarbFeld label="Primärfarbe" value={c.farbe1} onChange={(v) => set("farbe1", v)} />
+          <FarbFeld label="Sekundärfarbe" value={c.farbe2} onChange={(v) => set("farbe2", v)} />
+        </div>
+        <Upload
+          label="Schrift"
+          hint="WOFF2, WOFF, TTF oder OTF"
+          accept={[".woff2", ".woff", ".ttf", ".otf"]}
+          wert={c.schrift}
+          vorschau={
+            <p className="schrift-vorschau" style={{ fontFamily: `"${c.schrift}"` }}>
+              {c.firma || "Aa"}
+              <span>{c.schriftName}</span>
+            </p>
+          }
+          onDatei={async (f) => {
+            try {
+              const name = await ladeSchrift(f)
+              set("schrift", name)
+              set("schriftName", f.name)
+            } catch {
+              set("schrift", null)
+            }
+          }}
+          onEntfernen={() => {
+            set("schrift", null)
+            set("schriftName", null)
+          }}
+        />
+      </Gruppe>
+
+      <Gruppe titel="Motive">
+        <MotivStudio c={c} set={set} beschreibung={beschreibung} />
+      </Gruppe>
+
+      <Gruppe titel="Medien">
+        <Segmente<Grossbild> label="Großbild" value={c.grossbild} items={GROSSBILD} onChange={(v) => set("grossbild", v)} />
+        {c.grossbild !== "keins" && (
+          <Segmente<GrossbildPos> label="Platzierung" value={c.grossbildPos} items={GROSSBILD_POS} onChange={(v) => set("grossbildPos", v)} />
+        )}
+        <Anzahl label="Screens 55″" value={c.screens} max={4} onChange={(v) => set("screens", v)} />
+      </Gruppe>
+
+      <Gruppe titel="Möbel">
+        <Anzahl label="Theken" value={c.theken} max={3} onChange={(v) => set("theken", v)} />
+        <Anzahl label="Stehtische" value={c.stehtische} max={4} onChange={(v) => set("stehtische", v)} />
+        <Schalter label="Lounge" hint="Couch und Couchtisch" checked={c.lounge} onChange={(v) => set("lounge", v)} />
+        {c.lounge && (
+          <Schalter label="Couch in Markenfarbe" hint="Vom Polsterer bezogen" checked={c.polster} onChange={(v) => set("polster", v)} />
+        )}
+        <Schalter label="Bar" hint="Tresen mit drei Hockern" checked={c.bar} onChange={(v) => set("bar", v)} />
+        <Schalter label="Pflanzen" checked={c.pflanzen} onChange={(v) => set("pflanzen", v)} />
+      </Gruppe>
+
+      <Gruppe titel="Stauraum">
+        <Anzahl label="Sideboards" value={c.sideboards} max={3} onChange={(v) => set("sideboards", v)} />
+        <Anzahl label="Vitrinen" value={c.vitrinen} max={2} onChange={(v) => set("vitrinen", v)} />
+        <Schalter label="Kabine" hint="Lager und Garderobe" checked={c.kabine} onChange={(v) => set("kabine", v)} />
+      </Gruppe>
+
+      <Gruppe titel="Vortrag">
+        <p className="feld-hint -mt-2">Die Sitzreihen richten sich zum Großbild aus.</p>
+        <Anzahl label="Stühle" value={c.stuehle} max={12} onChange={(v) => set("stuehle", v)} />
+        <Anzahl label="Sitzbänke" value={c.baenke} max={2} onChange={(v) => set("baenke", v)} />
+      </Gruppe>
+
+      <Gruppe titel="Licht und Boden">
+        <Schalter label="Traverse mit Licht" checked={c.licht} onChange={(v) => set("licht", v)} />
+        {c.licht && <Anzahl label="Spots im Kranz" value={c.spots} max={16} onChange={(v) => set("spots", v)} />}
+        <Field className="flex flex-col gap-2">
+          <FieldLabel className="feld-label">Boden</FieldLabel>
+          <RadioGroup value={c.boden} onValueChange={(v) => v && set("boden", v as Boden)} className="flex flex-wrap gap-2">
+            {BOEDEN.map((b) => (
+              <Radio key={b.value} value={b.value} aria-label={b.label} title={b.label} className="farbfeld" style={{ "--f": b.color } as React.CSSProperties} />
+            ))}
+          </RadioGroup>
+          <p className="feld-hint">{BOEDEN.find((b) => b.value === c.boden)?.label}</p>
+        </Field>
+      </Gruppe>
+    </div>
+  )
+}

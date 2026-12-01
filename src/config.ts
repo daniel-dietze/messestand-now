@@ -1,0 +1,169 @@
+export type StandTyp = "reihe" | "eck" | "kopf" | "insel"
+export type Hoehe = "2.5" | "3" | "3.5"
+export type Boden = "teppich-blau" | "teppich-anthrazit" | "teppich-sand" | "holz" | "beton"
+export type Grossbild = "keins" | "display" | "beamer"
+export type GrossbildPos = "rueckwand" | "seitenwand" | "stele"
+export type Bildstil = "abstrakt" | "illustration" | "foto"
+export type WandId = "rueck" | "turm" | "links" | "rechts"
+
+export interface StandConfig {
+  typ: StandTyp
+  breite: number
+  tiefe: number
+  hoehe: Hoehe
+  // Marke
+  firma: string
+  farbe1: string
+  farbe2: string
+  logo: string | null
+  schrift: string | null
+  schriftName: string | null
+  motivRueck: string | null
+  motivLinks: string | null
+  motivRechts: string | null
+  thema: string
+  bildstil: Bildstil
+  // Medien
+  grossbild: Grossbild
+  grossbildPos: GrossbildPos
+  screens: number
+  // Möbel
+  theken: number
+  stehtische: number
+  lounge: boolean
+  polster: boolean
+  pflanzen: boolean
+  kabine: boolean
+  bar: boolean
+  sideboards: number
+  vitrinen: number
+  stuehle: number
+  baenke: number
+  // Licht und Boden
+  licht: boolean
+  spots: number
+  boden: Boden
+}
+
+export const START: StandConfig = {
+  typ: "eck",
+  breite: 7,
+  tiefe: 5,
+  hoehe: "3",
+  firma: "Deine Firma",
+  farbe1: "#2B3BD6",
+  farbe2: "#F5C431",
+  logo: null,
+  schrift: null,
+  schriftName: null,
+  motivRueck: null,
+  motivLinks: null,
+  motivRechts: null,
+  thema: "",
+  bildstil: "abstrakt",
+  grossbild: "display",
+  grossbildPos: "rueckwand",
+  screens: 0,
+  theken: 1,
+  stehtische: 2,
+  lounge: true,
+  polster: true,
+  pflanzen: true,
+  kabine: false,
+  bar: false,
+  sideboards: 1,
+  vitrinen: 0,
+  stuehle: 0,
+  baenke: 0,
+  licht: true,
+  spots: 6,
+  boden: "teppich-anthrazit",
+}
+
+export const STANDTYPEN: { value: StandTyp; label: string; hint: string }[] = [
+  { value: "reihe", label: "Reihe", hint: "Eine Seite offen" },
+  { value: "eck", label: "Eck", hint: "Zwei Seiten offen" },
+  { value: "kopf", label: "Kopf", hint: "Drei Seiten offen" },
+  { value: "insel", label: "Insel", hint: "Rundum offen" },
+]
+
+export const HOEHEN: { value: Hoehe; label: string }[] = [
+  { value: "2.5", label: "2,5 m" },
+  { value: "3", label: "3 m" },
+  { value: "3.5", label: "3,5 m" },
+]
+
+export const GROSSBILD: { value: Grossbild; label: string }[] = [
+  { value: "keins", label: "Keins" },
+  { value: "display", label: "100″ Display" },
+  { value: "beamer", label: "Beamer" },
+]
+
+export const GROSSBILD_POS: { value: GrossbildPos; label: string }[] = [
+  { value: "rueckwand", label: "Rückwand" },
+  { value: "seitenwand", label: "Seitenwand" },
+  { value: "stele", label: "Stele" },
+]
+
+export const BOEDEN: { value: Boden; label: string; color: string }[] = [
+  { value: "teppich-anthrazit", label: "Teppich anthrazit", color: "#3A4048" },
+  { value: "teppich-blau", label: "Teppich blau", color: "#2B3BD6" },
+  { value: "teppich-sand", label: "Teppich sand", color: "#CDBFA6" },
+  { value: "holz", label: "Holzoptik", color: "#B98E62" },
+  { value: "beton", label: "Betonoptik", color: "#A7ACB1" },
+]
+
+/** Schnellwahl für Markenfarben: Primär und Sekundär */
+export const PALETTEN: { label: string; farbe1: string; farbe2: string }[] = [
+  { label: "Kobalt und Gelb", farbe1: "#2B3BD6", farbe2: "#F5C431" },
+  { label: "Koralle und Nacht", farbe1: "#E8604C", farbe2: "#1F2A44" },
+  { label: "Salbei und Sand", farbe1: "#5E8C6A", farbe2: "#E8DCC4" },
+  { label: "Petrol und Kupfer", farbe1: "#0F5E6B", farbe2: "#C7743E" },
+  { label: "Graphit und Rot", farbe1: "#22272E", farbe2: "#D7263D" },
+]
+
+/** Welche Seiten haben eine Wand: hinten, links, rechts */
+export function waende(typ: StandTyp) {
+  switch (typ) {
+    case "reihe":
+      return { hinten: true, links: true, rechts: true }
+    case "eck":
+      return { hinten: true, links: true, rechts: false }
+    case "kopf":
+      return { hinten: true, links: false, rechts: false }
+    case "insel":
+      return { hinten: false, links: false, rechts: false }
+  }
+}
+
+export const bodenHex = (b: Boden) => BOEDEN.find((x) => x.value === b)!.color
+export const istHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s.trim())
+
+export const BILDSTILE: { value: Bildstil; label: string }[] = [
+  { value: "abstrakt", label: "Abstrakt" },
+  { value: "illustration", label: "Illustration" },
+  { value: "foto", label: "Foto" },
+]
+
+export const WAND_NAME: Record<WandId, string> = {
+  rueck: "Rückwand",
+  turm: "Turm in der Mitte",
+  links: "Seitenwand links",
+  rechts: "Seitenwand rechts",
+}
+
+/** Welche Wände der Stand hat, mit Maßen in Metern */
+export function wandListe(c: StandConfig): { id: WandId; breite: number; hoehe: number }[] {
+  const h = Number(c.hoehe)
+  const w = waende(c.typ)
+  const out: { id: WandId; breite: number; hoehe: number }[] = []
+  if (c.typ === "insel") out.push({ id: "turm", breite: Math.min(3.2, c.breite - 1.2), hoehe: h + 0.3 })
+  if (w.hinten) out.push({ id: "rueck", breite: c.breite, hoehe: h })
+  if (w.links) out.push({ id: "links", breite: c.tiefe, hoehe: h })
+  if (w.rechts) out.push({ id: "rechts", breite: c.tiefe, hoehe: h })
+  return out
+}
+
+/** Motiv-Feld zu einer Wand */
+export const motivFeld = (id: WandId) =>
+  (id === "links" ? "motivLinks" : id === "rechts" ? "motivRechts" : "motivRueck") as "motivRueck" | "motivLinks" | "motivRechts"
