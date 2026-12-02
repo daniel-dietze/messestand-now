@@ -10,8 +10,26 @@ export interface MarkeAusWebsite {
   farbe1: string
   farbe2: string
   schrift: string | null
+  /** Logo aus dem Screenshot, freigestellt */
   logo: string | null
+  /** Logo-Datei der Website, falls sie sich laden ließ */
+  logoDatei: string | null
+  bildsprache: string
+  elemente: string[]
+  /** Referenzbilder bei Runware (UUIDs) für die Motive */
+  referenzen: string[]
+  begruendung: string
 }
+
+/** Was die Motiv-Erzeugung von der Marke braucht */
+export interface MarkenInfo {
+  beschreibung: string
+  bildsprache: string
+  elemente: string[]
+  referenzen: string[]
+}
+
+export const LEERE_MARKE: MarkenInfo = { beschreibung: "", bildsprache: "", elemente: [], referenzen: [] }
 
 async function post<T>(pfad: string, body: unknown, ms: number): Promise<T> {
   const ctl = new AbortController()
@@ -44,8 +62,23 @@ function markenname(name: string, url: string) {
 }
 
 export async function markeLesen(url: string) {
-  const m = await post<MarkeAusWebsite>("messestand-marke", { url }, 60_000)
-  return { ...m, name: markenname(m.name, m.url) }
+  const m = await post<MarkeAusWebsite>("messestand-marke", { url }, 120_000)
+  return { ...m, name: markenname(m.name, m.url), logo: await besseresLogo(m.logo, m.logoDatei) }
+}
+
+/** Nimmt die Logo-Datei der Website, wenn sie deutlich schärfer ist als der Ausschnitt aus dem Screenshot. */
+async function besseresLogo(ausschnitt: string | null, datei: string | null) {
+  const breite = (src: string | null) =>
+    new Promise<number>((resolve) => {
+      if (!src) return resolve(0)
+      const img = new Image()
+      img.onload = () => resolve(src.startsWith("data:image/svg") ? 4000 : img.naturalWidth)
+      img.onerror = () => resolve(0)
+      img.src = src
+    })
+  const [a, d] = await Promise.all([breite(ausschnitt), breite(datei)])
+  if (d > 0 && d >= a * 1.5) return datei
+  return a > 0 ? ausschnitt : datei
 }
 
 export async function motiveErzeugen(body: {
@@ -55,6 +88,9 @@ export async function motiveErzeugen(body: {
   farbe1: string
   farbe2: string
   stil: string
+  bildsprache: string
+  elemente: string[]
+  referenzen: string[]
   waende: { id: string; breite: number; hoehe: number }[]
 }) {
   const r = await post<{ ok: boolean; motive: Record<string, string> }>("messestand-motive", body, 240_000)

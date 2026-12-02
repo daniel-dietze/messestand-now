@@ -3,7 +3,7 @@ export type Hoehe = "2.5" | "3" | "3.5"
 export type Boden = "teppich-blau" | "teppich-anthrazit" | "teppich-sand" | "holz" | "beton"
 export type Grossbild = "keins" | "display" | "beamer"
 export type GrossbildPos = "rueckwand" | "seitenwand" | "stele"
-export type Bildstil = "abstrakt" | "illustration" | "foto"
+export type Bildstil = "marke" | "abstrakt" | "illustration" | "foto"
 export type WandId = "rueck" | "turm" | "links" | "rechts"
 
 export interface StandConfig {
@@ -140,6 +140,7 @@ export const bodenHex = (b: Boden) => BOEDEN.find((x) => x.value === b)!.color
 export const istHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s.trim())
 
 export const BILDSTILE: { value: Bildstil; label: string }[] = [
+  { value: "marke", label: "Wie die Marke" },
   { value: "abstrakt", label: "Abstrakt" },
   { value: "illustration", label: "Illustration" },
   { value: "foto", label: "Foto" },

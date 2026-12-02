@@ -41,7 +41,7 @@ import {
   type StandTyp,
 } from "./config"
 import { ladeSchrift } from "./grafik"
-import { ladeGoogleSchrift, markeLesen, motiveErzeugen } from "./dienste"
+import { LEERE_MARKE, ladeGoogleSchrift, markeLesen, motiveErzeugen, type MarkenInfo } from "./dienste"
 
 type Set = <K extends keyof StandConfig>(key: K, value: StandConfig[K]) => void
 
@@ -217,7 +217,7 @@ function FarbFeld({ label, value, onChange }: { label: string; value: string; on
 }
 
 /** Website eingeben, Farben, Schrift, Logo und Name übernehmen */
-function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; onBeschreibung: (b: string) => void }) {
+function WebsiteImport({ c, set, onMarke }: { c: StandConfig; set: Set; onMarke: (m: MarkenInfo) => void }) {
   const [url, setUrl] = useState("")
   const [status, setStatus] = useState<"leer" | "laedt" | "fertig" | "fehler">("leer")
   const [meldung, setMeldung] = useState("")
@@ -236,7 +236,13 @@ function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; o
       set("farbe2", m.farbe2)
       if (m.logo) set("logo", m.logo)
       if (m.name) set("firma", m.name)
-      onBeschreibung(m.beschreibung || "")
+      onMarke({
+        beschreibung: m.beschreibung || "",
+        bildsprache: m.bildsprache || "",
+        elemente: m.elemente || [],
+        referenzen: m.referenzen || [],
+      })
+      if (m.bildsprache) set("bildstil", "marke")
       let schrift: string | null = null
       if (m.schrift) {
         schrift = await ladeGoogleSchrift(m.schrift)
@@ -245,7 +251,7 @@ function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; o
           set("schriftName", `${schrift} (Google Fonts)`)
         }
       }
-      const teile = ["Farben", m.logo ? "Logo" : null, schrift ? `Schrift ${schrift}` : null, m.name ? "Name" : null].filter(Boolean)
+      const teile = ["Farben", m.logo ? "Logo" : null, schrift ? `Schrift ${schrift}` : null, m.name ? "Name" : null, m.bildsprache ? "Bildsprache für die Motive" : null].filter(Boolean)
       setStatus("fertig")
       setMeldung(`Übernommen: ${teile.join(", ")}.`)
     } catch (e) {
@@ -272,7 +278,7 @@ function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; o
         </Button>
       </div>
       <FieldDescription className="feld-hint">
-        Wir lesen Farben, Schrift und Logo von deiner Startseite. Nur für deine eigene Marke.
+        Wir lesen Farben, Schrift, Logo und Bildsprache von deiner Startseite. Nur für deine eigene Marke.
       </FieldDescription>
       {meldung && (
         <p className={status === "fehler" ? "feld-fehler" : "feld-ok"} role={status === "fehler" ? "alert" : "status"}>
@@ -290,7 +296,7 @@ function WebsiteImport({ c, set, onBeschreibung }: { c: StandConfig; set: Set; o
 }
 
 /** Motive für alle Wände: erzeugen, je Wand neu machen, ersetzen oder entfernen */
-function MotivStudio({ c, set, beschreibung }: { c: StandConfig; set: Set; beschreibung: string }) {
+function MotivStudio({ c, set, marke }: { c: StandConfig; set: Set; marke: MarkenInfo }) {
   const waende = wandListe(c)
   const [laeuft, setLaeuft] = useState<WandId[] | null>(null)
   const [sek, setSek] = useState(0)
@@ -312,7 +318,10 @@ function MotivStudio({ c, set, beschreibung }: { c: StandConfig; set: Set; besch
       const motive = await motiveErzeugen({
         marke: c.firma,
         thema: c.thema,
-        beschreibung,
+        beschreibung: marke.beschreibung,
+        bildsprache: c.bildstil === "marke" ? marke.bildsprache : "",
+        elemente: c.bildstil === "marke" ? marke.elemente : [],
+        referenzen: c.bildstil === "marke" ? marke.referenzen : [],
         farbe1: c.farbe1,
         farbe2: c.farbe2,
         stil: c.bildstil,
@@ -342,6 +351,13 @@ function MotivStudio({ c, set, beschreibung }: { c: StandConfig; set: Set; besch
         />
       </Field>
       <Segmente<Bildstil> label="Bildstil" value={c.bildstil} items={BILDSTILE} onChange={(v) => set("bildstil", v)} />
+      {c.bildstil === "marke" && (
+        <p className="feld-hint">
+          {marke.bildsprache
+            ? `Aus deiner Website gelesen: ${marke.elemente.length ? marke.elemente.join(", ") : "Formen und Farben"}${marke.referenzen.length ? ` – mit ${marke.referenzen.length} Bildern als Stilvorlage` : ""}.`
+            : "Übernimm oben zuerst deine Website. Dann malt die KI im Stil deiner Marke."}
+        </p>
+      )}
       <Button
         className="knopf knopf-akzent w-full"
         onClick={() => erzeugen(waende.map((w) => w.id))}
@@ -403,7 +419,7 @@ function MotivStudio({ c, set, beschreibung }: { c: StandConfig; set: Set; besch
 const bild = (url: string | null, alt: string) => (url ? <img src={url} alt={alt} /> : null)
 
 export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
-  const [beschreibung, setBeschreibung] = useState("")
+  const [marke, setMarke] = useState<MarkenInfo>(LEERE_MARKE)
   const palette = PALETTEN.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.label ?? ""
 
   return (
@@ -417,7 +433,7 @@ export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
       </Gruppe>
 
       <Gruppe titel="Marke">
-        <WebsiteImport c={c} set={set} onBeschreibung={setBeschreibung} />
+        <WebsiteImport c={c} set={set} onMarke={setMarke} />
         <Upload
           label="Logo"
           hint="SVG oder PNG mit transparentem Hintergrund"
@@ -484,7 +500,7 @@ export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
       </Gruppe>
 
       <Gruppe titel="Motive">
-        <MotivStudio c={c} set={set} beschreibung={beschreibung} />
+        <MotivStudio c={c} set={set} marke={marke} />
       </Gruppe>
 
       <Gruppe titel="Medien">
