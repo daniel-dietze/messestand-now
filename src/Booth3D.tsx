@@ -5,7 +5,7 @@ import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedB
 import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import { type Bewegung, type EigenesObjekt, type Form, type StandConfig, bodenHex, waende } from "./config"
-import { STELE_B, WAND, grossbildOrt, type Layout, type Teil, type WandTeil } from "./layout"
+import { GB_B, GB_H, STELE_B, WAND, grossbildOrt, type Layout, type Teil, type WandTeil } from "./layout"
 import { useGrafik } from "./grafik"
 
 const ALU = "#C9CED3"
@@ -603,7 +603,10 @@ function Spot({ pos, ziel, an, nacht }: { pos: V3; ziel: V3; an: boolean; nacht:
 
 /* ---------------------------------------------------------------- Passanten */
 
+const wp = new THREE.Vector3()
+
 function Passant({ z, speed, phase, farbe, achse = "x" }: { z: number; speed: number; phase: number; farbe: string; achse?: "x" | "z" }) {
+  const { camera } = useThree()
   const g = useRef<THREE.Group>(null!)
   const l = useRef<THREE.Group>(null!)
   const r = useRef<THREE.Group>(null!)
@@ -616,6 +619,8 @@ function Passant({ z, speed, phase, farbe, achse = "x" }: { z: number; speed: nu
     else g.current.position.set(z, 0, x)
     const schritt = reduce ? 0 : Math.sin(tt * Math.abs(speed) * 5.5)
     g.current.position.y = Math.abs(schritt) * 0.025
+    // Im Besucherblick nicht durch die Kamera laufen
+    g.current.visible = g.current.getWorldPosition(wp).setY(camera.position.y).distanceTo(camera.position) > 1.1
     l.current.rotation.x = schritt * 0.45
     r.current.rotation.x = -schritt * 0.45
   })
@@ -1089,8 +1094,8 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
   const texSteleHinten = useGrafik({ ...marke, breite: STELE_B, hoehe: steleH, motiv: c.motivRechts ?? c.motivRueck, art: "seite" })
 
   // Großbild aus dem Grundriss
-  const gbW = 2.21
-  const gbH = 1.25
+  const gbW = GB_B
+  const gbH = GB_H
   const gb: { pos: V3; rot: number; normal: V3 } = l.gb ?? { pos: [0, 1.6, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
 
   const traversY = h + 0.45
@@ -1277,12 +1282,93 @@ function Bildausschnitt() {
     const breit = size.width / size.height > 1.15
     cam.setViewOffset(size.width, size.height, breit ? -size.width * 0.17 : 0, breit ? -size.height * 0.06 : -size.height * 0.16, size.width, size.height)
     cam.updateProjectionMatrix()
-    return () => cam.clearViewOffset()
+    return () => {
+      cam.clearViewOffset()
+      cam.updateProjectionMatrix()
+    }
   }, [camera, size])
   return null
 }
 
-export function Booth3D({ c, szene, l, v }: { c: StandConfig; szene: Szene; l: Layout; v: Verschieben | null }) {
+export type Blick = "ueberblick" | "augenhoehe" | "vorbeigehen"
+
+const AUGE = 1.65
+const SCHRITT = 1.15 // m/s, gemütliches Messetempo
+
+/**
+ * Besucherblick: Kamera auf Augenhöhe im Gang. „augenhoehe“ steht vor dem Stand,
+ * „vorbeigehen“ läuft den Gang entlang und biegt beim Eckstand um die Ecke.
+ * Der Kopf dreht sich zum Stand, solange er nah ist.
+ */
+function Besucherkamera({ blick, c, l, controls }: { blick: Blick; c: StandConfig; l: Layout; controls: React.RefObject<OrbitControlsImpl | null> }) {
+  const { camera, size } = useThree()
+  const pov = blick !== "ueberblick"
+  const blickZiel = useRef(new THREE.Vector3(0, 1.4, 0.3))
+  const start = useRef(0)
+  const v = useMemo(() => ({ pos: new THREE.Vector3(), ziel: new THREE.Vector3(), vor: new THREE.Vector3() }), [])
+  const standMitte = useMemo(() => new THREE.Vector3(0, 1.45, 0.3), [])
+
+  // Weg durch den Gang, in Weltkoordinaten (Stand liegt bei z + 0.3)
+  const weg = useMemo(() => {
+    const zG = c.tiefe / 2 + 2.1 + 0.3
+    const xG = c.breite / 2 + 2.1
+    const p = [new THREE.Vector3(-c.breite / 2 - 8, AUGE, zG)]
+    if (l.offen.includes("rechts")) {
+      p.push(new THREE.Vector3(xG - 2.2, AUGE, zG), new THREE.Vector3(xG - 0.3, AUGE, zG - 0.4), new THREE.Vector3(xG, AUGE, zG - 2.2), new THREE.Vector3(xG, AUGE, -c.tiefe / 2 - 2.5))
+    } else {
+      p.push(new THREE.Vector3(0, AUGE, zG + 0.15), new THREE.Vector3(c.breite / 2 + 8, AUGE, zG))
+    }
+    return new THREE.CatmullRomCurve3(p, false, "centripetal")
+  }, [c.breite, c.tiefe, l.offen])
+
+  // Blickwinkel und Ausgangslage je Modus
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera
+    cam.fov = pov ? (size.width / size.height < 0.9 ? 70 : 56) : 34
+    if (pov) cam.clearViewOffset()
+    cam.updateProjectionMatrix()
+    start.current = performance.now()
+    if (!pov) {
+      // zurück in den Überblick
+      camera.position.set(7.5, 4.3, 10.5)
+      controls.current?.target.set(0, 1.2, 0)
+      controls.current?.update()
+    } else {
+      blickZiel.current.copy(standMitte)
+    }
+  }, [pov, blick, camera, size, controls, standMitte])
+
+  useFrame((_, dt) => {
+    const ctl = controls.current
+    if (ctl) ctl.enabled = !pov
+    if (!pov) return
+    const zG = c.tiefe / 2 + 2.1 + 0.3
+    const t = (performance.now() - start.current) / 1000
+    if (blick === "augenhoehe") {
+      // steht im Gang, leicht seitlich, schaut auf die Mitte des Stands
+      v.pos.set(c.breite * 0.18, AUGE + Math.sin(t * 0.7) * 0.006, zG + 0.6)
+      v.ziel.copy(standMitte)
+    } else {
+      const lang = weg.getLength()
+      const u = ((t * SCHRITT) / lang) % 1
+      weg.getPointAt(u, v.pos)
+      v.pos.y += Math.abs(Math.sin(t * SCHRITT * 5.2)) * 0.035 // Schritt
+      weg.getPointAt(Math.min(u + 3 / lang, 1), v.vor)
+      // Kopf zum Stand drehen, solange er nah und nicht schon hinter einem liegt
+      const vorwaerts = v.vor.clone().sub(v.pos).setY(0).normalize()
+      const zumStand = standMitte.clone().sub(v.pos).setY(0).normalize()
+      const davor = THREE.MathUtils.clamp((vorwaerts.dot(zumStand) + 0.35) / 0.8, 0, 1)
+      const naehe = THREE.MathUtils.clamp(1 - (v.pos.distanceTo(standMitte) - 4) / 9, 0, 0.8) * davor
+      v.ziel.copy(v.vor).lerp(standMitte, naehe)
+    }
+    camera.position.lerp(v.pos, 1 - Math.exp(-dt * (blick === "vorbeigehen" ? 6 : 3)))
+    blickZiel.current.lerp(v.ziel, 1 - Math.exp(-dt * 2.5))
+    camera.lookAt(blickZiel.current)
+  })
+  return null
+}
+
+export function Booth3D({ c, szene, l, v, blick = "ueberblick" }: { c: StandConfig; szene: Szene; l: Layout; v: Verschieben | null; blick?: Blick }) {
   const controls = useRef<OrbitControlsImpl | null>(null)
   const stand = useRef<THREE.Group | null>(null)
   const gangZ = c.tiefe / 2 + 2.1
@@ -1397,8 +1483,9 @@ export function Booth3D({ c, szene, l, v }: { c: StandConfig; szene: Szene; l: L
         minPolarAngle={0.5}
         maxPolarAngle={1.38}
       />
-      <KameraAbstand c={c} controls={controls} />
-      <Bildausschnitt />
+      {blick === "ueberblick" && <KameraAbstand c={c} controls={controls} />}
+      {blick === "ueberblick" && <Bildausschnitt />}
+      <Besucherkamera blick={blick} c={c} l={l} controls={controls} />
     </Canvas>
   )
 }

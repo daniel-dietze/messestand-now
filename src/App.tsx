@@ -11,7 +11,7 @@ import { Configurator } from "./Configurator"
 import { START, STANDTYPEN, type StandConfig } from "./config"
 import { AFA_JAHRE, euro, finanzierung, positionen, preisrahmen } from "./pricing"
 import { abonniereProtokoll, agent, type Eintrag } from "./agent"
-import type { Szene, Verschieben } from "./Booth3D"
+import type { Blick, Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
 import { LEERE_MARKE, type MarkenInfo } from "./dienste"
 import { registriereStandWerkzeuge } from "./webmcp"
@@ -22,6 +22,12 @@ const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D
 const ANFRAGE_WEBHOOK = ""
 
 type Variante = "a" | "b" | "c"
+const BLICKE: { value: Blick; label: string }[] = [
+  { value: "ueberblick", label: "Überblick" },
+  { value: "augenhoehe", label: "Augenhöhe" },
+  { value: "vorbeigehen", label: "Vorbeigehen" },
+]
+
 const VARIANTEN: { value: Variante; label: string; szene: Szene }[] = [
   {
     value: "a",
@@ -233,12 +239,13 @@ function Hero({
 }) {
   const reduce = useReducedMotion()
   const szene = VARIANTEN.find((v) => v.value === variante)!.szene
+  const [blick, setBlick] = useState<Blick>("ueberblick")
   return (
-    <section className="hero" data-ki={kiOffen || undefined} aria-label="Konfigurator">
+    <section className="hero" data-ki={kiOffen || undefined} data-blick={blick} aria-label="Konfigurator">
       <KiSidebar offen={kiOffen} schliessen={() => setKiOffen(false)} />
       <div className="buehne">
         <Suspense fallback={<div className="h-full w-full" />}>
-          <Booth3D c={c} szene={szene} l={l} v={v} />
+          <Booth3D c={c} szene={szene} l={l} v={v} blick={blick} />
         </Suspense>
         <motion.div
           className="hero-text"
@@ -257,8 +264,9 @@ function Hero({
             KI-Assistent
           </button>
         )}
-        <GrundrissHinweis l={l} c={c} set={set} meldung={meldung} />
-        <div className="buehne-fuss">
+        <div className="buehne-unten">
+          <GrundrissHinweis l={l} c={c} set={set} meldung={meldung} />
+          <div className="buehne-fuss">
           <SegmentedControl
             aria-label="Design-Variante"
             value={variante}
@@ -272,7 +280,27 @@ function Hero({
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-          <p className="buehne-hinweis">Ziehen zum Drehen · Möbel ziehen zum Verschieben, Doppelklick dreht</p>
+          <SegmentedControl
+            aria-label="Blickwinkel"
+            value={blick}
+            onValueChange={(b) => b && setBlick(b as Blick)}
+            className="segmente varianten"
+          >
+            <SegmentedControlIndicator className="segmente-indikator" />
+            {BLICKE.map((b) => (
+              <SegmentedControlItem key={b.value} value={b.value} className="segment">
+                {b.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <p className="buehne-hinweis">
+            {blick === "ueberblick"
+              ? "Ziehen zum Drehen · Möbel ziehen zum Verschieben, Doppelklick dreht"
+              : blick === "augenhoehe"
+                ? "So sieht dein Stand aus dem Gang aus, auf 1,65 m Augenhöhe"
+                : "Du gehst als Besucher am Stand vorbei"}
+          </p>
+          </div>
         </div>
       </div>
       <aside className="panel" aria-label="Stand zusammenstellen">
@@ -476,6 +504,8 @@ export function App() {
   // Grundriss: der Planer stellt alles kollisionsfrei auf
   const l = useMemo(() => plane(c), [c])
   const [marke, setMarke] = useState<MarkenInfo>(LEERE_MARKE)
+  const markeRef = useRef(marke)
+  markeRef.current = marke
   const [meldung, setMeldung] = useState("")
   const cRef = useRef(c)
   cRef.current = c
@@ -509,7 +539,13 @@ export function App() {
             cRef.current = neu
             return neu
           }),
-        marke: (f) => setMarke((m) => f(m)),
+        marke: (f) =>
+          setMarke((m) => {
+            const neu = f(m)
+            markeRef.current = neu
+            return neu
+          }),
+        liesMarke: () => markeRef.current,
         melde,
       }),
     [melde],

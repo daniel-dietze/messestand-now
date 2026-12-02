@@ -22,7 +22,7 @@ export function positionen(c: StandConfig): Position[] {
   if (c.motivRueck && (w.hinten || c.typ === "insel")) out.push({ label: "Motivdruck Rückwand", betrag: 600 })
   if (c.motivLinks && w.links) out.push({ label: "Motivdruck Seitenwand links", betrag: 400 })
   if (c.motivRechts && w.rechts) out.push({ label: "Motivdruck Seitenwand rechts", betrag: 400 })
-  if (c.grossbild === "display") out.push({ label: "Display 100″ mit Zuspieler", betrag: 2900 })
+  if (c.grossbild === "display") out.push({ label: "Display 120″ mit Zuspieler", betrag: 3900 })
   if (c.grossbild === "beamer") out.push({ label: "Beamer mit Projektionsfläche", betrag: 1600 })
   if (c.grossbild !== "keins" && c.grossbildPos === "stele") out.push({ label: "Medienstele", betrag: 450 })
   if (c.screens > 0) out.push({ label: `${c.screens} × Screen 55″`, betrag: c.screens * 900 })

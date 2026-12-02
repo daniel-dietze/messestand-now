@@ -3,14 +3,15 @@
  * Sie tauchen nicht als Bedienelement auf, arbeiten aber mit demselben Zustand:
  * Grundriss lesen, Möbel verschieben, Marke übergeben, eigene 3D-Objekte hinzufügen.
  */
-import { istHex, type EigenesObjekt, type StandConfig } from "./config"
-import { ladeGoogleSchrift, type MarkenInfo } from "./dienste"
+import { BILDSTILE, istHex, motivFeld, wandListe, type Bildstil, type EigenesObjekt, type StandConfig } from "./config"
+import { ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 
 export interface Steuerung {
   lies: () => StandConfig
   aendere: (f: (c: StandConfig) => StandConfig) => void
   marke: (f: (m: MarkenInfo) => MarkenInfo) => void
+  liesMarke: () => MarkenInfo
   melde: (text: string) => void
 }
 
@@ -322,6 +323,52 @@ export function registriereStandWerkzeuge(s: Steuerung) {
         s.aendere((alt) => ({ ...alt, objekte: [...(alt.objekte ?? []), o], verschoben: { ...alt.verschoben, ...verschoben } }))
         s.melde(`KI hat „${o.name}“ auf den Stand gestellt`)
         return { ok: true, id: o.id, x: runde(p.x), z: runde(p.z) }
+      },
+    },
+    {
+      name: "motive_erzeugen",
+      description:
+        "Lässt die KI neue Wandmotive malen, wie der Knopf „Motive erzeugen“. Bildstil marke malt flache Illustrationen in der Bildsprache der Website (Formen, Elemente, Referenzbilder), die vorher über die Website-Übernahme oder marke_uebergeben gesetzt wurde. Logo und Firmenname setzt der Konfigurator selbst darüber, die Motive enthalten keinen Text. Dauert etwa 30 bis 60 Sekunden und kostet pro Wand ein paar Cent.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          bildstil: { type: "string", enum: BILDSTILE.map((b) => b.value), description: "marke, abstrakt, illustration oder foto. Ohne Angabe bleibt der gewählte Stil." },
+          thema: { type: "string", description: "Thema der Kampagne, z. B. Messe, Produkt oder Botschaft (höchstens 160 Zeichen)" },
+          waende: { type: "array", items: { type: "string", enum: ["rueck", "links", "rechts", "turm"] }, description: "Nur diese Wände neu malen. Ohne Angabe alle Wände des Stands." },
+        },
+      },
+      execute: async (i) => {
+        const stil = (BILDSTILE.some((b) => b.value === i.bildstil) ? i.bildstil : s.lies().bildstil) as Bildstil
+        const thema = typeof i.thema === "string" ? i.thema.slice(0, 160) : s.lies().thema
+        s.aendere((alt) => ({ ...alt, bildstil: stil, thema }))
+        const c = s.lies()
+        const m = s.liesMarke()
+        if (stil === "marke" && !m.bildsprache) return { ok: false, fehler: "Für den Bildstil marke fehlt die Bildsprache. Übernimm zuerst eine Website oder rufe marke_uebergeben mit bildsprache auf." }
+        const wunsch = Array.isArray(i.waende) ? (i.waende as string[]) : null
+        const waende = wandListe(c).filter((w) => !wunsch || wunsch.includes(w.id))
+        if (!waende.length) return { ok: false, fehler: "Diese Wände hat der Stand nicht.", waende: wandListe(c).map((w) => w.id) }
+        s.melde(`KI malt Motive für ${waende.length === 1 ? "eine Wand" : `${waende.length} Wände`} …`)
+        const motive = await motiveErzeugen({
+          marke: c.firma,
+          thema,
+          beschreibung: m.beschreibung,
+          bildsprache: stil === "marke" ? m.bildsprache : "",
+          elemente: stil === "marke" ? m.elemente : [],
+          referenzen: stil === "marke" ? m.referenzen : [],
+          farbe1: c.farbe1,
+          farbe2: c.farbe2,
+          stil,
+          waende: waende.map((w) => ({ id: w.id, breite: Math.round(w.breite * 10) / 10, hoehe: Math.round(w.hoehe * 10) / 10 })),
+        })
+        const fertig = Object.keys(motive ?? {})
+        if (!fertig.length) return { ok: false, fehler: "Es kam kein Motiv zurück. Bitte noch einmal versuchen." }
+        s.aendere((alt) => {
+          const neu = { ...alt }
+          for (const [id, bild] of Object.entries(motive)) neu[motivFeld(id as Parameters<typeof motivFeld>[0])] = bild
+          return neu
+        })
+        s.melde(`KI hat ${fertig.length === 1 ? "ein Motiv" : `${fertig.length} Motive`} gemalt`)
+        return { ok: true, bildstil: stil, waende: fertig }
       },
     },
     {

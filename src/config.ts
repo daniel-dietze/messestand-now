@@ -148,7 +148,7 @@ export const HOEHEN: { value: Hoehe; label: string }[] = [
 
 export const GROSSBILD: { value: Grossbild; label: string }[] = [
   { value: "keins", label: "Keins" },
-  { value: "display", label: "100″ Display" },
+  { value: "display", label: "120″ Display" },
   { value: "beamer", label: "Beamer" },
 ]
 

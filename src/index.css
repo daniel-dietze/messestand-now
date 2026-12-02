@@ -165,17 +165,29 @@ body {
     text-wrap: balance;
   }
   .hero-sub { margin: 20px 0 0; max-width: 24rem; font-size: 17px; color: var(--buehne-leise); text-wrap: pretty; }
-  .buehne-fuss {
+  .buehne-unten {
     position: absolute;
     left: 40px;
     right: 24px;
     bottom: 20px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    pointer-events: none;
+  }
+  .buehne-unten > * { pointer-events: auto; }
+  .buehne-fuss {
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: 18px;
     flex-wrap: wrap;
   }
   .buehne-hinweis { margin: 0; font-size: 13px; color: var(--buehne-leise); }
+  .hero .hero-text { transition: opacity 0.4s ease; }
+  .hero:not([data-blick="ueberblick"]) .hero-text { opacity: 0 !important; pointer-events: none; }
   .varianten { background: color-mix(in oklab, var(--flaeche) 70%, transparent); backdrop-filter: blur(10px); }
   .varianten .segment { padding: 7px 12px; font-size: 13px; white-space: nowrap; }
 
@@ -293,7 +305,7 @@ body {
   .preis-finanz strong { font-weight: 750; }
   .preis-info { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; font-size: 10px; font-weight: 700; font-style: normal; cursor: help; opacity: 0.8; }
   .preis-info:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-  .grundriss-hinweis { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; max-width: min(560px, 92%); padding: 9px 14px; border-radius: 12px; background: color-mix(in oklab, var(--flaeche) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); font-size: 13px; line-height: 1.35; color: var(--tinte); text-align: center; }
+  .grundriss-hinweis { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; max-width: min(560px, 92%); padding: 9px 14px; border-radius: 12px; background: color-mix(in oklab, var(--flaeche) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); font-size: 13px; line-height: 1.35; color: var(--tinte); text-align: center; }
   .grundriss-hinweis p { margin: 0; }
   .knopf-text { border: 0; background: none; padding: 0; color: var(--tinte); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .palette:not(.palette-standard) + .palette-standard { margin-left: 14px; }
@@ -404,7 +416,7 @@ body {
     .buehne { height: 64svh; min-height: 440px; }
     .hero-text { top: 20px; left: 18px; right: 18px; }
     .hero-sub { font-size: 15px; }
-    .buehne-fuss { left: 18px; right: 18px; bottom: 14px; }
+    .buehne-unten { left: 18px; right: 18px; bottom: 14px; }
     .buehne-hinweis { display: none; }
     .v-name { display: none; }
     .ki-knopf-rest { display: none; }

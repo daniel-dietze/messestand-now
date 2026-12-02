@@ -9,7 +9,10 @@ import { waende, type EigenesObjekt, type StandConfig } from "./config"
 export type { EigenesObjekt }
 
 export const WAND = 0.08
-export const STELE_B = 2.6
+/** Großbild: 120″ Display bzw. gleich große Projektionsfläche (16:9) */
+export const GB_B = 2.66
+export const GB_H = 1.49
+export const STELE_B = 2.95
 export const TURM_T = 0.24
 
 export type Art =
@@ -551,7 +554,7 @@ export function plane(c: StandConfig): Layout {
       return false
     }
     if (c.grossbild !== "keins" && ort === "rueckwand" && !insel) {
-      const g: WandTeil = { id: "grossbild", name: c.grossbild === "beamer" ? "Projektionsfläche" : "Display 100″", art: "grossbild", x: 0, y: gbY, b: 2.21, h: 1.25 }
+      const g: WandTeil = { id: "grossbild", name: c.grossbild === "beamer" ? "Projektionsfläche" : "Display 120″", art: "grossbild", x: 0, y: gbY, b: GB_B, h: GB_H }
       if (setze(g, [{ x: versatz * b, y: gbY }])) {
         const q = wand[wand.length - 1]
         gb = { ort, pos: [q.x, q.y, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
@@ -562,7 +565,7 @@ export function plane(c: StandConfig): Layout {
     for (let i = 0; i < c.screens; i++) {
       const seite = i % 2 === 0 ? 1 : -1
       const stufe = Math.floor(i / 2)
-      const x = gb && gb.ort === "rueckwand" ? mitte + seite * (2.21 / 2 + 0.85 + stufe * 1.4) : (i - (c.screens - 1) / 2) * 1.45
+      const x = gb && gb.ort === "rueckwand" ? mitte + seite * (GB_B / 2 + 0.85 + stufe * 1.4) : (i - (c.screens - 1) / 2) * 1.45
       if (!setze({ id: `screen-${i}`, name: `Screen ${i + 1}`, art: "screen", x, y: screenY, b: 1.21, h: 0.68 }, [{ x, y: screenY }]))
         verstecke(`screen-${i}`, `Screen ${i + 1}`, "An der Wand ist kein Platz mehr")
     }
