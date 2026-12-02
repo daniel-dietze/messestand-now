@@ -20,6 +20,10 @@ export interface Eintrag {
   zeit: Date
   wer: "mensch" | "agent"
   was: string
+  /** Begründung des Agenten, falls er eine mitgeschickt hat */
+  warum?: string
+  /** Über welchen Weg: Bedienelement oder WebMCP-Werkzeug */
+  weg?: "webmcp"
 }
 
 type Listener = (e: Eintrag[]) => void
@@ -35,11 +39,29 @@ function beschreibe(c: ObservedChange) {
   return `${label}: ${String(v)}`
 }
 
+// Läuft gerade ein WebMCP-Werkzeug, stammen Änderungen an Bedienelementen vom Agenten
+let werkzeugBis = 0
+export function werkzeugLaeuft(an: boolean) {
+  werkzeugBis = an ? Infinity : Date.now() + 500
+}
+
+export function protokolliere(e: Omit<Eintrag, "id" | "zeit">) {
+  const jetzt = new Date()
+  const oben = eintraege[0]
+  // Gleiches Feld in schneller Folge (z. B. Stühle 1, 2, 3 …) zu einer Zeile zusammenfassen
+  const feld = (s: string) => s.split(":")[0]
+  if (oben && oben.wer === e.wer && !e.warum && !oben.warum && oben.weg === e.weg && feld(oben.was) === feld(e.was) && jetzt.getTime() - oben.zeit.getTime() < 2500) {
+    eintraege = [{ ...oben, zeit: jetzt, was: e.was }, ...eintraege.slice(1)]
+  } else {
+    eintraege = [{ ...e, id: ++n, zeit: jetzt }, ...eintraege].slice(0, 40)
+  }
+  listeners.forEach((l) => l(eintraege))
+}
+
 agent.subscribe((c) => {
   if (c.key === "open" || c.label === "Design-Variante") return
-  const wer: Eintrag["wer"] = c.source === "agent" ? "agent" : "mensch"
-  eintraege = [{ id: ++n, zeit: new Date(), wer, was: beschreibe(c) }, ...eintraege].slice(0, 40)
-  listeners.forEach((l) => l(eintraege))
+  const wer: Eintrag["wer"] = c.source === "agent" || Date.now() < werkzeugBis ? "agent" : "mensch"
+  protokolliere({ wer, was: beschreibe(c), weg: c.source !== "agent" && wer === "agent" ? "webmcp" : undefined })
 })
 
 export function abonniereProtokoll(l: Listener) {

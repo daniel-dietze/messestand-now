@@ -153,7 +153,11 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
                   <HugeiconsIcon icon={e.wer === "agent" ? Robot01Icon : UserIcon} size={13} strokeWidth={1.8} />
                   {e.wer === "agent" ? "Agent" : "Mensch"}
                 </span>
-                <span className="protokoll-was">{e.was}</span>
+                <span className="protokoll-was">
+                  {e.was}
+                  {e.warum && <span className="protokoll-warum">„{e.warum}“</span>}
+                  {e.weg === "webmcp" && <span className="protokoll-weg">über WebMCP</span>}
+                </span>
                 <time className="zahl protokoll-zeit">
                   {e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
                 </time>

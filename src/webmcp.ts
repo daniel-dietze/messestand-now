@@ -7,6 +7,7 @@ import { BILDSTILE, istHex, motivFeld, wandListe, type Bildstil, type EigenesObj
 import { ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 import { bruecke } from "./bruecke"
+import { protokolliere, werkzeugLaeuft } from "./agent"
 
 export interface Steuerung {
   lies: () => StandConfig
@@ -69,7 +70,28 @@ function grundriss(c: StandConfig) {
   }
 }
 
-export function registriereStandWerkzeuge(s: Steuerung) {
+/** Kurztitel für das Protokoll, falls ein Werkzeug selbst nichts meldet */
+const TITEL: Record<string, string> = {
+  moebel_verschieben: "Möbel verschoben",
+  moebel_automatisch: "Möbel automatisch angeordnet",
+  marke_uebergeben: "Marke übergeben",
+  objekt_hinzufuegen: "3D-Objekt hinzugefügt",
+  motive_erzeugen: "Motive gemalt",
+  blick_wechseln: "Blick gewechselt",
+  angebot_formular_ausfuellen: "Angebotsformular ausgefüllt",
+  objekt_entfernen: "3D-Objekt entfernt",
+}
+
+export function registriereStandWerkzeuge(steuerung: Steuerung) {
+  // Meldungen eines laufenden Werkzeugs einsammeln, damit sie ins Protokoll kommen
+  let meldungen: string[] | null = null
+  const s: Steuerung = {
+    ...steuerung,
+    melde: (t) => {
+      steuerung.melde(t)
+      meldungen?.push(t)
+    },
+  }
   const mc = (document as unknown as { modelContext?: { registerTool: (t: Werkzeug, o?: { signal: AbortSignal }) => Promise<unknown> } }).modelContext
   const ctl = new AbortController()
 
@@ -422,19 +444,50 @@ export function registriereStandWerkzeuge(s: Steuerung) {
     },
   ]
 
+  // Jedes schreibende Werkzeug bekommt ein optionales Feld „grund“, das der Nutzer im Protokoll sieht
+  for (const w of werkzeuge) {
+    if (w.annotations?.readOnlyHint) continue
+    const props = ((w.inputSchema.properties as Record<string, unknown>) ??= {})
+    props.grund = { type: "string", description: "Ein kurzer Satz für den Nutzer, warum du das tust. Er steht im Protokoll „Wer hat was geändert“." }
+  }
+
+  /** Führt ein Werkzeug aus und schreibt es als Agent ins Protokoll */
+  async function ausfuehren(w: Werkzeug, input: Record<string, unknown>) {
+    const lesend = !!w.annotations?.readOnlyHint
+    if (!lesend) {
+      meldungen = []
+      werkzeugLaeuft(true)
+    }
+    let r: unknown
+    try {
+      r = await w.execute(input)
+    } catch (e) {
+      r = { ok: false, fehler: (e as Error).message }
+    } finally {
+      if (!lesend) werkzeugLaeuft(false)
+    }
+    if (!lesend) {
+      const ok = (r as { ok?: boolean })?.ok !== false
+      const text = meldungen?.filter((m) => !m.endsWith("…")).at(-1)?.replace(/^KI (hat )?/, "") ?? TITEL[w.name] ?? w.name
+      const grund = typeof input.grund === "string" ? input.grund.slice(0, 200) : undefined
+      protokolliere({
+        wer: "agent",
+        weg: "webmcp",
+        was: ok ? text.charAt(0).toUpperCase() + text.slice(1) : `${TITEL[w.name] ?? w.name} fehlgeschlagen: ${(r as { fehler?: string }).fehler ?? ""}`,
+        warum: grund,
+      })
+      meldungen = null
+    }
+    return r
+  }
+
   for (const w of mc ? werkzeuge : []) {
-    const ausfuehren = w.execute
     mc!.registerTool(
       {
         ...w,
         annotations: { untrustedContentHint: false, ...w.annotations },
         execute: async (input) => {
-          let r: unknown
-          try {
-            r = await ausfuehren(input ?? {})
-          } catch (e) {
-            r = { ok: false, fehler: (e as Error).message }
-          }
+          const r = await ausfuehren(w, input ?? {})
           // MCP-Antwort: Text für jeden Client, strukturiert für die, die es können
           return { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r as Record<string, unknown> }
         },
@@ -444,7 +497,7 @@ export function registriereStandWerkzeuge(s: Steuerung) {
   }
   // Für Tests und Agenten ohne WebMCP: dieselben Werkzeuge am window
   Object.assign(window, {
-    standWerkzeuge: Object.fromEntries(werkzeuge.map((w) => [w.name, (i: Record<string, unknown> = {}) => w.execute(i).catch((e: Error) => ({ ok: false, fehler: e.message }))])),
+    standWerkzeuge: Object.fromEntries(werkzeuge.map((w) => [w.name, (i: Record<string, unknown> = {}) => ausfuehren(w, i)])),
   })
   return () => ctl.abort()
 }
