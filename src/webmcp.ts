@@ -226,16 +226,35 @@ export function registriereStandWerkzeuge(s: Steuerung) {
           glb: { type: "string" },
           formen: {
             type: "array",
-            maxItems: 40,
+            maxItems: 80,
             items: {
               type: "object",
               properties: {
-                form: { type: "string", enum: ["box", "zylinder", "kugel"] },
-                groesse: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "box: b,h,t; zylinder: durchmesser,h,0; kugel: durchmesser,0,0" },
-                pos: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Mitte der Form relativ zur Mitte der Grundfläche am Boden" },
-                farbe: { type: "string" },
+                form: { type: "string", enum: ["box", "zylinder", "kugel", "kegel"] },
+                groesse: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "box: b,h,t; zylinder und kegel: durchmesser,h,0; kugel: durchmesser,0,0" },
+                pos: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Mitte der Form relativ zur Mitte der Grundfläche am Boden, y nach oben" },
+                farbe: { type: "string", description: "#RRGGBB" },
+                drehung: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Grad um x, y, z" },
+                oberflaeche: { type: "string", enum: ["matt", "glanz", "metall"] },
+                gruppe: { type: "string", description: "Formen derselben Gruppe bewegen sich zusammen" },
               },
               required: ["form", "groesse", "pos", "farbe"],
+            },
+          },
+          bewegungen: {
+            type: "array",
+            maxItems: 6,
+            description: "Pendelbewegungen, z. B. eine winkende Pfote: Gruppe schwingt um den Drehpunkt",
+            items: {
+              type: "object",
+              properties: {
+                gruppe: { type: "string" },
+                achse: { type: "string", enum: ["x", "y", "z"] },
+                grad: { type: "number", description: "Ausschlag in Grad, höchstens 90" },
+                tempo: { type: "number", description: "Schwingungen pro Sekunde, 0,1 bis 3" },
+                drehpunkt: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 },
+              },
+              required: ["gruppe", "achse", "grad", "tempo", "drehpunkt"],
             },
           },
           x: { type: "number", description: "optional: Wunschposition" },
@@ -257,12 +276,29 @@ export function registriereStandWerkzeuge(s: Steuerung) {
         if (typeof i.sockel_m === "number") o.sockel = Math.min(1.2, Math.max(0, i.sockel_m))
         if (typeof i.glb === "string") o.glb = await alsDataUrl(i.glb, /^(model\/gltf-binary|application\/octet-stream|model\/gltf\+json)$/, 25e6)
         else if (Array.isArray(i.formen))
-          o.formen = (i.formen as EigenesObjekt["formen"])!.slice(0, 40).map((f) => ({
-            form: f.form,
-            groesse: f.groesse.map(Number) as [number, number, number],
-            pos: f.pos.map(Number) as [number, number, number],
+        {
+          const drei = (v: unknown, std: number): [number, number, number] => {
+            const a = Array.isArray(v) ? v.map(Number) : []
+            return [a[0] ?? std, a[1] ?? std, a[2] ?? std].map((x) => (Number.isFinite(x) ? x : std)) as [number, number, number]
+          }
+          o.formen = (i.formen as NonNullable<EigenesObjekt["formen"]>).slice(0, 80).map((f) => ({
+            form: ["box", "zylinder", "kugel", "kegel"].includes(f.form) ? f.form : "box",
+            groesse: drei(f.groesse, 0.1),
+            pos: drei(f.pos, 0),
             farbe: istHex(String(f.farbe)) ? f.farbe : "#9AA3AD",
+            drehung: f.drehung ? drei(f.drehung, 0) : undefined,
+            oberflaeche: ["matt", "glanz", "metall"].includes(String(f.oberflaeche)) ? f.oberflaeche : undefined,
+            gruppe: typeof f.gruppe === "string" ? f.gruppe.slice(0, 30) : undefined,
           }))
+          if (Array.isArray(i.bewegungen))
+            o.bewegungen = (i.bewegungen as NonNullable<EigenesObjekt["bewegungen"]>).slice(0, 6).map((b) => ({
+              gruppe: String(b.gruppe).slice(0, 30),
+              achse: b.achse === "x" || b.achse === "y" ? b.achse : "z",
+              grad: Number(b.grad) || 20,
+              tempo: Number(b.tempo) || 1,
+              drehpunkt: drei(b.drehpunkt, 0),
+            }))
+        }
         else return { ok: false, fehler: "Bitte glb oder formen übergeben." }
         const verschoben = typeof i.x === "number" && typeof i.z === "number" ? { [o.id]: { x: i.x, z: i.z, rot: 0 } } : {}
         const neu = { ...c, objekte: [...(c.objekte ?? []), o], verschoben: { ...c.verschoben, ...verschoben } }

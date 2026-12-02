@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight, useGLTF } from "@react-three/drei"
 import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
-import { type EigenesObjekt, type StandConfig, bodenHex, waende } from "./config"
+import { type Bewegung, type EigenesObjekt, type Form, type StandConfig, bodenHex, waende } from "./config"
 import { STELE_B, WAND, grossbildOrt, type Layout, type Teil, type WandTeil } from "./layout"
 import { useGrafik } from "./grafik"
 
@@ -744,16 +744,53 @@ function ObjektInhalt({ o }: { o: EigenesObjekt }) {
       </ModellGrenze>
     )
   }
+  const formen = o.formen ?? []
+  const bewegt = new Set((o.bewegungen ?? []).map((b) => b.gruppe))
   return (
     <group>
-      {(o.formen ?? []).map((f, i) => (
-        <mesh key={i} position={f.pos} castShadow receiveShadow>
-          {f.form === "box" && <boxGeometry args={f.groesse} />}
-          {f.form === "zylinder" && <cylinderGeometry args={[f.groesse[0] / 2, f.groesse[0] / 2, f.groesse[1], 32]} />}
-          {f.form === "kugel" && <sphereGeometry args={[f.groesse[0] / 2, 32, 16]} />}
-          <meshStandardMaterial color={f.farbe} roughness={0.6} />
-        </mesh>
+      {formen.filter((f) => !f.gruppe || !bewegt.has(f.gruppe)).map((f, i) => <FormTeil key={i} f={f} />)}
+      {(o.bewegungen ?? []).map((b, i) => (
+        <Pendel key={`b${i}`} b={b}>
+          {formen.filter((f) => f.gruppe === b.gruppe).map((f, k) => (
+            <FormTeil key={k} f={f} versatz={b.drehpunkt} />
+          ))}
+        </Pendel>
       ))}
+    </group>
+  )
+}
+
+const RAD = Math.PI / 180
+
+function FormTeil({ f, versatz = [0, 0, 0] }: { f: Form; versatz?: [number, number, number] }) {
+  const d = f.drehung ?? [0, 0, 0]
+  const flaeche = f.oberflaeche ?? "matt"
+  return (
+    <mesh position={[f.pos[0] - versatz[0], f.pos[1] - versatz[1], f.pos[2] - versatz[2]]} rotation={[d[0] * RAD, d[1] * RAD, d[2] * RAD]} castShadow receiveShadow>
+      {f.form === "box" && <boxGeometry args={f.groesse} />}
+      {f.form === "zylinder" && <cylinderGeometry args={[f.groesse[0] / 2, f.groesse[0] / 2, f.groesse[1], 40]} />}
+      {f.form === "kegel" && <coneGeometry args={[f.groesse[0] / 2, f.groesse[1], 40]} />}
+      {f.form === "kugel" && <sphereGeometry args={[f.groesse[0] / 2, 40, 24]} />}
+      <meshStandardMaterial
+        color={f.farbe}
+        roughness={flaeche === "metall" ? 0.28 : flaeche === "glanz" ? 0.18 : 0.6}
+        metalness={flaeche === "metall" ? 0.85 : 0}
+        envMapIntensity={flaeche === "metall" ? 1.4 : 1}
+      />
+    </mesh>
+  )
+}
+
+/** Schwingt eine Formgruppe um ihren Drehpunkt */
+function Pendel({ b, children }: { b: Bewegung; children: ReactNode }) {
+  const g = useRef<THREE.Group>(null!)
+  useFrame(({ clock }) => {
+    const w = Math.sin(clock.elapsedTime * Math.PI * 2 * Math.min(3, Math.max(0.1, b.tempo))) * Math.min(90, Math.abs(b.grad)) * RAD
+    g.current.rotation.set(b.achse === "x" ? w : 0, b.achse === "y" ? w : 0, b.achse === "z" ? w : 0)
+  })
+  return (
+    <group position={b.drehpunkt}>
+      <group ref={g}>{children}</group>
     </group>
   )
 }

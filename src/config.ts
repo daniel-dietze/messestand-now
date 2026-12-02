@@ -6,6 +6,30 @@ export type GrossbildPos = "rueckwand" | "seitenwand" | "stele"
 export type Bildstil = "marke" | "abstrakt" | "illustration" | "foto"
 export type WandId = "rueck" | "turm" | "links" | "rechts"
 
+export interface Form {
+  form: "box" | "zylinder" | "kugel" | "kegel"
+  /** box: Breite, Höhe, Tiefe; zylinder und kegel: Durchmesser, Höhe; kugel: Durchmesser */
+  groesse: [number, number, number]
+  pos: [number, number, number]
+  farbe: string
+  /** Drehung in Grad um x, y, z */
+  drehung?: [number, number, number]
+  oberflaeche?: "matt" | "glanz" | "metall"
+  /** Formen mit derselben Gruppe bewegen sich zusammen */
+  gruppe?: string
+}
+
+export interface Bewegung {
+  gruppe: string
+  achse: "x" | "y" | "z"
+  /** Ausschlag in Grad */
+  grad: number
+  /** Schwingungen pro Sekunde */
+  tempo: number
+  /** Drehpunkt, relativ zur Mitte der Grundfläche am Boden */
+  drehpunkt: [number, number, number]
+}
+
 export interface EigenesObjekt {
   id: string
   name: string
@@ -14,7 +38,9 @@ export interface EigenesObjekt {
   t: number
   h: number
   /** Einfache Formen, Positionen relativ zur Mitte der Grundfläche am Boden */
-  formen?: { form: "box" | "zylinder" | "kugel"; groesse: [number, number, number]; pos: [number, number, number]; farbe: string }[]
+  formen?: Form[]
+  /** Pendelbewegungen für Formgruppen, z. B. eine winkende Pfote */
+  bewegungen?: Bewegung[]
   /** Alternativ ein glTF-Binary als data:-URL oder https-URL */
   glb?: string
   /** In einer Glasvitrine nach Maß auf einem Sockel zeigen */
