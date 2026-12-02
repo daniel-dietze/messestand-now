@@ -19,17 +19,20 @@ export interface MarkeAusWebsite {
   /** Referenzbilder bei Runware (UUIDs) für die Motive */
   referenzen: string[]
   begruendung: string
+  paletten: { name: string; farbe1: string; farbe2: string }[]
 }
 
 /** Was die Motiv-Erzeugung von der Marke braucht */
 export interface MarkenInfo {
+  /** Sechs Paletten aus der Marke */
+  paletten: { label: string; farbe1: string; farbe2: string }[]
   beschreibung: string
   bildsprache: string
   elemente: string[]
   referenzen: string[]
 }
 
-export const LEERE_MARKE: MarkenInfo = { beschreibung: "", bildsprache: "", elemente: [], referenzen: [] }
+export const LEERE_MARKE: MarkenInfo = { paletten: [], beschreibung: "", bildsprache: "", elemente: [], referenzen: [] }
 
 async function post<T>(pfad: string, body: unknown, ms: number): Promise<T> {
   const ctl = new AbortController()

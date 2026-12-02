@@ -30,7 +30,7 @@ export interface GrafikInput {
   /** Anteil der Breite, um den der Inhalt nach rechts rückt (z. B. wegen Kabine) */
   versatz?: number
   /** "wand": großes Motiv; "front": Thekenfront; "screen": Bildschirm-Inhalt */
-  art: "wand" | "front" | "screen" | "seite"
+  art: "wand" | "front" | "screen" | "seite" | "stele"
 }
 
 function cover(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -132,7 +132,7 @@ export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
     grad.addColorStop(0.45, "rgba(0,0,0,0)")
     g.fillStyle = grad
     g.fillRect(0, 0, w, h)
-  } else if (i.art === "wand" || i.art === "screen") {
+  } else if (i.art === "wand" || i.art === "screen" || i.art === "stele") {
     // Ruhiger Verlauf und ein Akzentstreifen in der Sekundärfarbe
     const grad = g.createLinearGradient(0, 0, w, h)
     grad.addColorStop(0, "rgba(255,255,255,0.16)")
@@ -158,20 +158,35 @@ export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
       zeigeLogo(g, logo, cx, y + lh / 2, w * Math.min(0.5, 0.9 - Math.abs(i.versatz ?? 0) * 2), lh, i.farbe1, !!motiv)
       y += lh + h * 0.03
     }
-    if (text && i.art === "wand") {
+    if (text && i.art === "wand" && !logo) {
       let size = Math.round(h * (logo ? 0.075 : 0.1))
       g.font = `800 ${size}px ${schriftVon(i.schrift)}`
       while (g.measureText(text).width > w * (0.78 - Math.abs(i.versatz ?? 0) * 2) && size > 16) {
         size -= 2
         g.font = `800 ${size}px ${schriftVon(i.schrift)}`
       }
-      g.fillStyle = "#ffffff"
+      g.fillStyle = !motiv && helligkeitHex(i.farbe1) > 0.62 ? "#15181D" : "#ffffff"
       g.textAlign = "center"
       g.textBaseline = "top"
       g.shadowColor = "rgba(0,0,0,0.25)"
       g.shadowBlur = motiv ? 12 : 0
       g.fillText(text, cx, y)
       g.shadowBlur = 0
+    }
+  } else if (i.art === "stele") {
+    // Logo im oberen Band, darunter hängt das Großbild
+    if (logo) zeigeLogo(g, logo, w / 2, h * 0.09, w * 0.6, h * 0.1, i.farbe1, !!motiv)
+    else if (text) {
+      let size = Math.round(h * 0.08)
+      g.font = `800 ${size}px ${schriftVon(i.schrift)}`
+      while (g.measureText(text).width > w * 0.8 && size > 12) {
+        size -= 2
+        g.font = `800 ${size}px ${schriftVon(i.schrift)}`
+      }
+      g.fillStyle = !motiv && helligkeitHex(i.farbe1) > 0.62 ? "#15181D" : "#ffffff"
+      g.textAlign = "center"
+      g.textBaseline = "middle"
+      g.fillText(text, w / 2, h * 0.09)
     }
   } else if (i.art === "front") {
     if (logo) zeigeLogo(g, logo, w / 2, h * 0.42, w * 0.6, h * 0.42, i.farbe1, false)

@@ -1,0 +1,294 @@
+/**
+ * Zusätzliche WebMCP-Werkzeuge für die KI des Besuchers.
+ * Sie tauchen nicht als Bedienelement auf, arbeiten aber mit demselben Zustand:
+ * Grundriss lesen, Möbel verschieben, Marke übergeben, eigene 3D-Objekte hinzufügen.
+ */
+import { istHex, type EigenesObjekt, type StandConfig } from "./config"
+import type { MarkenInfo } from "./dienste"
+import { plane, pruefeVerschiebung } from "./layout"
+
+export interface Steuerung {
+  lies: () => StandConfig
+  aendere: (f: (c: StandConfig) => StandConfig) => void
+  marke: (f: (m: MarkenInfo) => MarkenInfo) => void
+  melde: (text: string) => void
+}
+
+type Werkzeug = {
+  name: string
+  description: string
+  inputSchema: Record<string, unknown>
+  annotations?: Record<string, boolean>
+  execute: (input: Record<string, unknown>) => Promise<unknown>
+}
+
+const grad = (rad: number) => Math.round((rad * 180) / Math.PI)
+const rad = (g: number) => (g * Math.PI) / 180
+const runde = (v: number) => Math.round(v * 100) / 100
+
+/** Holt ein Bild oder Modell als data:-URL, damit es in WebGL ohne CORS-Probleme läuft */
+async function alsDataUrl(quelle: string, typen: RegExp, maxBytes: number) {
+  if (quelle.startsWith("data:")) {
+    if (!typen.test(quelle.slice(5, quelle.indexOf(";")))) throw new Error("Dieser Dateityp wird nicht unterstützt.")
+    return quelle
+  }
+  if (!/^https:\/\//.test(quelle)) throw new Error("Bitte eine https-Adresse oder eine data:-URL übergeben.")
+  const r = await fetch(quelle)
+  if (!r.ok) throw new Error(`Die Datei ließ sich nicht laden (${r.status}).`)
+  const blob = await r.blob()
+  if (blob.size > maxBytes) throw new Error(`Die Datei ist zu groß (höchstens ${Math.round(maxBytes / 1e6)} MB).`)
+  return await new Promise<string>((res, rej) => {
+    const fr = new FileReader()
+    fr.onload = () => res(String(fr.result))
+    fr.onerror = () => rej(new Error("Die Datei ließ sich nicht lesen."))
+    fr.readAsDataURL(blob)
+  })
+}
+
+function grundriss(c: StandConfig) {
+  const l = plane(c)
+  return {
+    stand: { typ: c.typ, breite_m: c.breite, tiefe_m: c.tiefe, hoehe_m: Number(c.hoehe), offene_seiten: l.offen },
+    koordinaten: "Mitte der Fläche ist x=0, z=0. +x ist rechts, +z ist vorn zum Gang. Meter. drehung_grad 0 heißt: Vorderseite zeigt nach vorn.",
+    grossbild: l.gb ? { ort: l.gb.ort, x: runde(l.gb.pos[0]), z: runde(l.gb.pos[2]) } : null,
+    teile: l.teile.map((p) => ({
+      id: p.id,
+      name: p.name,
+      x: runde(p.x),
+      z: runde(p.z),
+      drehung_grad: grad(p.rot),
+      breite_m: runde(p.b),
+      tiefe_m: runde(p.t),
+      von_hand: !!p.manuell,
+    })),
+    passt_nicht: l.versteckt,
+    eigene_objekte: (c.objekte ?? []).map((o) => ({ id: o.id, name: o.name })),
+  }
+}
+
+export function registriereStandWerkzeuge(s: Steuerung) {
+  const mc = (document as unknown as { modelContext?: { registerTool: (t: Werkzeug, o?: { signal: AbortSignal }) => Promise<unknown> } }).modelContext
+  const ctl = new AbortController()
+
+  const werkzeuge: Werkzeug[] = [
+    {
+      name: "stand_grundriss",
+      description:
+        "Liest den Grundriss des Messestands: Maße, offene Seiten, alle Möbel mit Position, Drehung und Größe, und was gerade keinen Platz findet. Vor jedem Verschieben aufrufen.",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { readOnlyHint: true },
+      execute: async () => grundriss(s.lies()),
+    },
+    {
+      name: "moebel_verschieben",
+      description:
+        "Verschiebt oder dreht ein Möbel auf der Standfläche. Der Planer prüft Kollisionen und freie Laufwege. Passt es nicht, bleibt alles, wie es war, und die Antwort sagt warum.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "id aus stand_grundriss, z. B. theke-0" },
+          x: { type: "number", description: "Meter, 0 ist die Mitte, + ist rechts" },
+          z: { type: "number", description: "Meter, 0 ist die Mitte, + ist vorn" },
+          drehung_grad: { type: "number", enum: [0, 90, 180, 270] },
+        },
+        required: ["id", "x", "z"],
+      },
+      execute: async (i) => {
+        const c = s.lies()
+        const id = String(i.id)
+        const vorher = plane(c).teile.find((p) => p.id === id)
+        if (!vorher) return { ok: false, fehler: `Kein Teil mit der id ${id}. Lies zuerst stand_grundriss.` }
+        const rot = i.drehung_grad === undefined ? vorher.rot : rad(Number(i.drehung_grad))
+        const r = pruefeVerschiebung(c, id, Number(i.x), Number(i.z), rot)
+        if (!r.ok) return { ok: false, fehler: "Dort kollidiert es mit etwas oder versperrt einen Laufweg.", aktuell: { x: runde(vorher.x), z: runde(vorher.z) } }
+        s.aendere((alt) => ({ ...alt, verschoben: { ...alt.verschoben, [id]: { x: Number(i.x), z: Number(i.z), rot } } }))
+        s.melde(`KI hat ${vorher.name} verschoben`)
+        return { ok: true, grundriss: grundriss(s.lies()) }
+      },
+    },
+    {
+      name: "moebel_automatisch",
+      description: "Hebt von Hand gesetzte Positionen auf. Ohne id für alle Teile.",
+      inputSchema: { type: "object", properties: { id: { type: "string" } } },
+      execute: async (i) => {
+        s.aendere((alt) => {
+          if (!i.id) return { ...alt, verschoben: {} }
+          const v = { ...alt.verschoben }
+          delete v[String(i.id)]
+          return { ...alt, verschoben: v }
+        })
+        return { ok: true }
+      },
+    },
+    {
+      name: "marke_uebergeben",
+      description:
+        "Übergibt eine Marke an den Konfigurator, z. B. von einem Branding-Agenten: Name, Farben, Schrift, Logo, Bildsprache, Paletten und fertige Wandmotive. Alles ist optional; was fehlt, bleibt.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          wandfarbe: { type: "string", description: "#RRGGBB" },
+          akzentfarbe: { type: "string", description: "#RRGGBB" },
+          paletten: {
+            type: "array",
+            maxItems: 6,
+            items: { type: "object", properties: { name: { type: "string" }, wand: { type: "string" }, akzent: { type: "string" } }, required: ["wand", "akzent"] },
+          },
+          schrift_google: { type: "string", description: "Name einer Google-Schrift, z. B. Barlow Semi Condensed" },
+          logo: { type: "string", description: "SVG oder PNG als data:-URL oder https-Adresse mit CORS" },
+          beschreibung: { type: "string" },
+          bildsprache: { type: "string", description: "Englische Anweisung für den Bildgenerator: Formsprache, Illustrationsstil" },
+          elemente: { type: "array", items: { type: "string" }, maxItems: 5 },
+          motive: {
+            type: "object",
+            description: "Fertige Wandgrafiken als data:-URL oder https-Adresse",
+            properties: { rueck: { type: "string" }, links: { type: "string" }, rechts: { type: "string" } },
+          },
+        },
+      },
+      execute: async (i) => {
+        const fertig: string[] = []
+        const neu: Partial<StandConfig> = {}
+        if (typeof i.name === "string" && i.name.trim()) {
+          neu.firma = i.name.trim().slice(0, 32)
+          fertig.push("Name")
+        }
+        if (typeof i.wandfarbe === "string" && istHex(i.wandfarbe)) neu.farbe1 = i.wandfarbe.toUpperCase()
+        if (typeof i.akzentfarbe === "string" && istHex(i.akzentfarbe)) neu.farbe2 = i.akzentfarbe.toUpperCase()
+        if (neu.farbe1 || neu.farbe2) fertig.push("Farben")
+        if (typeof i.logo === "string") {
+          neu.logo = await alsDataUrl(i.logo, /^image\/(svg\+xml|png|webp|jpeg)$/, 3e6)
+          fertig.push("Logo")
+        }
+        const motive = (i.motive ?? {}) as Record<string, string>
+        for (const [k, feld] of [["rueck", "motivRueck"], ["links", "motivLinks"], ["rechts", "motivRechts"]] as const) {
+          if (typeof motive[k] === "string") {
+            neu[feld] = await alsDataUrl(motive[k], /^image\/(png|webp|jpeg)$/, 8e6)
+            fertig.push(`Motiv ${k}`)
+          }
+        }
+        if (typeof i.schrift_google === "string" && i.schrift_google.trim()) {
+          const { ladeGoogleSchrift } = await import("./dienste")
+          const f = await ladeGoogleSchrift(i.schrift_google.trim())
+          if (f) {
+            neu.schrift = f
+            neu.schriftName = `${f} (Google Fonts)`
+            fertig.push(`Schrift ${f}`)
+          }
+        }
+        if (typeof i.bildsprache === "string" && i.bildsprache.trim()) neu.bildstil = "marke"
+        s.aendere((alt) => ({ ...alt, ...neu }))
+        const pal = Array.isArray(i.paletten)
+          ? (i.paletten as { name?: string; wand: string; akzent: string }[])
+              .filter((p) => istHex(p.wand) && istHex(p.akzent))
+              .slice(0, 6)
+              .map((p) => ({ label: p.name || `${p.wand} und ${p.akzent}`, farbe1: p.wand.toUpperCase(), farbe2: p.akzent.toUpperCase() }))
+          : null
+        s.marke((m) => ({
+          ...m,
+          paletten: pal ?? m.paletten,
+          beschreibung: typeof i.beschreibung === "string" ? i.beschreibung.slice(0, 300) : m.beschreibung,
+          bildsprache: typeof i.bildsprache === "string" ? i.bildsprache.slice(0, 900) : m.bildsprache,
+          elemente: Array.isArray(i.elemente) ? (i.elemente as unknown[]).map(String).slice(0, 5) : m.elemente,
+        }))
+        if (pal) fertig.push(`${pal.length} Paletten`)
+        if (typeof i.bildsprache === "string") fertig.push("Bildsprache")
+        s.melde(`KI hat die Marke übergeben: ${fertig.join(", ")}`)
+        return { ok: true, uebernommen: fertig, hinweis: "Motive im Markenstil erzeugt der Knopf ‚Motive erzeugen‘ (act, braucht Bestätigung)." }
+      },
+    },
+    {
+      name: "objekt_hinzufuegen",
+      description:
+        "Stellt ein eigenes 3D-Objekt auf den Stand, z. B. ein Produkt des Kunden. Entweder ein GLB-Modell (data:-URL oder https mit CORS, höchstens 15 MB) oder einfache Formen. Das Modell wird auf breite, tiefe und hoehe skaliert und kollisionsfrei platziert.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          breite_m: { type: "number", minimum: 0.1, maximum: 4 },
+          tiefe_m: { type: "number", minimum: 0.1, maximum: 4 },
+          hoehe_m: { type: "number", minimum: 0.1, maximum: 3 },
+          glb: { type: "string" },
+          formen: {
+            type: "array",
+            maxItems: 40,
+            items: {
+              type: "object",
+              properties: {
+                form: { type: "string", enum: ["box", "zylinder", "kugel"] },
+                groesse: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "box: b,h,t; zylinder: durchmesser,h,0; kugel: durchmesser,0,0" },
+                pos: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Mitte der Form relativ zur Mitte der Grundfläche am Boden" },
+                farbe: { type: "string" },
+              },
+              required: ["form", "groesse", "pos", "farbe"],
+            },
+          },
+          x: { type: "number", description: "optional: Wunschposition" },
+          z: { type: "number" },
+        },
+        required: ["name", "breite_m", "tiefe_m", "hoehe_m"],
+      },
+      execute: async (i) => {
+        const c = s.lies()
+        if ((c.objekte ?? []).length >= 8) return { ok: false, fehler: "Es stehen schon 8 eigene Objekte auf dem Stand." }
+        const o: EigenesObjekt = {
+          id: `objekt-${Date.now().toString(36)}`,
+          name: String(i.name).slice(0, 40),
+          b: Math.min(4, Math.max(0.1, Number(i.breite_m))),
+          t: Math.min(4, Math.max(0.1, Number(i.tiefe_m))),
+          h: Math.min(3, Math.max(0.1, Number(i.hoehe_m))),
+        }
+        if (typeof i.glb === "string") o.glb = await alsDataUrl(i.glb, /^(model\/gltf-binary|application\/octet-stream|model\/gltf\+json)$/, 15e6)
+        else if (Array.isArray(i.formen))
+          o.formen = (i.formen as EigenesObjekt["formen"])!.slice(0, 40).map((f) => ({
+            form: f.form,
+            groesse: f.groesse.map(Number) as [number, number, number],
+            pos: f.pos.map(Number) as [number, number, number],
+            farbe: istHex(String(f.farbe)) ? f.farbe : "#9AA3AD",
+          }))
+        else return { ok: false, fehler: "Bitte glb oder formen übergeben." }
+        const verschoben = typeof i.x === "number" && typeof i.z === "number" ? { [o.id]: { x: i.x, z: i.z, rot: 0 } } : {}
+        const neu = { ...c, objekte: [...(c.objekte ?? []), o], verschoben: { ...c.verschoben, ...verschoben } }
+        const l = plane(neu)
+        const p = l.teile.find((t) => t.id === o.id)
+        if (!p) return { ok: false, fehler: "Auf der Fläche ist dafür kein Platz. Mach den Stand größer oder nimm etwas weg." }
+        s.aendere((alt) => ({ ...alt, objekte: [...(alt.objekte ?? []), o], verschoben: { ...alt.verschoben, ...verschoben } }))
+        s.melde(`KI hat „${o.name}“ auf den Stand gestellt`)
+        return { ok: true, id: o.id, x: runde(p.x), z: runde(p.z) }
+      },
+    },
+    {
+      name: "objekt_entfernen",
+      description: "Nimmt ein eigenes 3D-Objekt wieder vom Stand.",
+      inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+      execute: async (i) => {
+        s.aendere((alt) => ({ ...alt, objekte: (alt.objekte ?? []).filter((o) => o.id !== i.id) }))
+        return { ok: true }
+      },
+    },
+  ]
+
+  for (const w of mc ? werkzeuge : []) {
+    const ausfuehren = w.execute
+    mc!.registerTool(
+      {
+        ...w,
+        annotations: { untrustedContentHint: false, ...w.annotations },
+        execute: async (input) => {
+          try {
+            return await ausfuehren(input ?? {})
+          } catch (e) {
+            return { ok: false, fehler: (e as Error).message }
+          }
+        },
+      },
+      { signal: ctl.signal },
+    )?.catch?.(() => {})
+  }
+  // Für Tests und Agenten ohne WebMCP: dieselben Werkzeuge am window
+  Object.assign(window, {
+    standWerkzeuge: Object.fromEntries(werkzeuge.map((w) => [w.name, (i: Record<string, unknown> = {}) => w.execute(i).catch((e: Error) => ({ ok: false, fehler: e.message }))])),
+  })
+  return () => ctl.abort()
+}

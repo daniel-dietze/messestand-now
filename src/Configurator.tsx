@@ -41,7 +41,7 @@ import {
   type StandTyp,
 } from "./config"
 import { ladeSchrift } from "./grafik"
-import { LEERE_MARKE, ladeGoogleSchrift, markeLesen, motiveErzeugen, type MarkenInfo } from "./dienste"
+import { ladeGoogleSchrift, markeLesen, motiveErzeugen, type MarkenInfo } from "./dienste"
 
 type Set = <K extends keyof StandConfig>(key: K, value: StandConfig[K]) => void
 
@@ -237,6 +237,7 @@ function WebsiteImport({ c, set, onMarke }: { c: StandConfig; set: Set; onMarke:
       if (m.logo) set("logo", m.logo)
       if (m.name) set("firma", m.name)
       onMarke({
+        paletten: (m.paletten || []).map((p) => ({ label: p.name || `${p.farbe1} und ${p.farbe2}`, farbe1: p.farbe1, farbe2: p.farbe2 })),
         beschreibung: m.beschreibung || "",
         bildsprache: m.bildsprache || "",
         elemente: m.elemente || [],
@@ -418,9 +419,9 @@ function MotivStudio({ c, set, marke }: { c: StandConfig; set: Set; marke: Marke
 
 const bild = (url: string | null, alt: string) => (url ? <img src={url} alt={alt} /> : null)
 
-export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
-  const [marke, setMarke] = useState<MarkenInfo>(LEERE_MARKE)
-  const palette = PALETTEN.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.label ?? ""
+export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set: Set; marke: MarkenInfo; setMarke: (m: MarkenInfo) => void }) {
+  const alle = [...marke.paletten.map((p, i) => ({ ...p, id: `m${i}` })), ...PALETTEN.map((p, i) => ({ ...p, id: `s${i}` }))]
+  const palette = alle.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.id ?? ""
 
   return (
     <div className="flex flex-col">
@@ -448,11 +449,11 @@ export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
           <Input value={c.firma} maxLength={32} onValueChange={(v) => set("firma", v)} className="textfeld" />
         </Field>
         <Field className="flex flex-col gap-2">
-          <FieldLabel className="feld-label">Farbpalette</FieldLabel>
+          <FieldLabel className="feld-label">{marke.paletten.length ? "Farbpalette aus deiner Marke" : "Farbpalette"}</FieldLabel>
           <RadioGroup
             value={palette}
             onValueChange={(v) => {
-              const p = PALETTEN.find((x) => x.label === v)
+              const p = alle.find((x) => x.id === v)
               if (p) {
                 set("farbe1", p.farbe1)
                 set("farbe2", p.farbe2)
@@ -460,8 +461,8 @@ export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
             }}
             className="flex flex-wrap gap-2"
           >
-            {PALETTEN.map((p) => (
-              <Radio key={p.label} value={p.label} aria-label={p.label} title={p.label} className="palette">
+            {alle.map((p) => (
+              <Radio key={p.id} value={p.id} aria-label={p.label} title={p.label} className={p.id.startsWith("s") && marke.paletten.length ? "palette palette-standard" : "palette"}>
                 <span style={{ background: p.farbe1 }} />
                 <span style={{ background: p.farbe2 }} />
               </Radio>
@@ -469,9 +470,10 @@ export function Configurator({ c, set }: { c: StandConfig; set: Set }) {
           </RadioGroup>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <FarbFeld label="Primärfarbe" value={c.farbe1} onChange={(v) => set("farbe1", v)} />
-          <FarbFeld label="Sekundärfarbe" value={c.farbe2} onChange={(v) => set("farbe2", v)} />
+          <FarbFeld label="Wandfarbe" value={c.farbe1} onChange={(v) => set("farbe1", v)} />
+          <FarbFeld label="Akzentfarbe" value={c.farbe2} onChange={(v) => set("farbe2", v)} />
         </div>
+        <p className="feld-hint">Jede Farbe ist frei wählbar: Farbfeld anklicken oder Hex-Wert eintragen.</p>
         <Upload
           label="Schrift"
           hint="WOFF2, WOFF, TTF oder OTF"

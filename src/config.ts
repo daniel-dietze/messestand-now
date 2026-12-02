@@ -6,6 +6,19 @@ export type GrossbildPos = "rueckwand" | "seitenwand" | "stele"
 export type Bildstil = "marke" | "abstrakt" | "illustration" | "foto"
 export type WandId = "rueck" | "turm" | "links" | "rechts"
 
+export interface EigenesObjekt {
+  id: string
+  name: string
+  /** Grundfläche und Höhe in Metern */
+  b: number
+  t: number
+  h: number
+  /** Einfache Formen, Positionen relativ zur Mitte der Grundfläche am Boden */
+  formen?: { form: "box" | "zylinder" | "kugel"; groesse: [number, number, number]; pos: [number, number, number]; farbe: string }[]
+  /** Alternativ ein glTF-Binary als data:-URL oder https-URL */
+  glb?: string
+}
+
 export interface StandConfig {
   typ: StandTyp
   breite: number
@@ -39,6 +52,10 @@ export interface StandConfig {
   vitrinen: number
   stuehle: number
   baenke: number
+  /** Von Hand oder von der KI verschobene Teile */
+  verschoben: Record<string, { x: number; z: number; rot: number }>
+  /** 3D-Objekte, die die KI des Nutzers hinzugefügt hat */
+  objekte: EigenesObjekt[]
   // Licht und Boden
   licht: boolean
   spots: number
@@ -75,6 +92,8 @@ export const START: StandConfig = {
   vitrinen: 0,
   stuehle: 0,
   baenke: 0,
+  verschoben: {},
+  objekte: [],
   licht: true,
   spots: 6,
   boden: "teppich-anthrazit",
@@ -114,12 +133,17 @@ export const BOEDEN: { value: Boden; label: string; color: string }[] = [
 ]
 
 /** Schnellwahl für Markenfarben: Primär und Sekundär */
-export const PALETTEN: { label: string; farbe1: string; farbe2: string }[] = [
+export interface Palette {
+  label: string
+  farbe1: string
+  farbe2: string
+}
+
+/** Drei neutrale Standards; nach der Website-Übernahme kommen sechs aus der Marke dazu */
+export const PALETTEN: Palette[] = [
+  { label: "Graphit und Weiß", farbe1: "#22272E", farbe2: "#FFFFFF" },
+  { label: "Weiß und Graphit", farbe1: "#F4F5F6", farbe2: "#22272E" },
   { label: "Kobalt und Gelb", farbe1: "#2B3BD6", farbe2: "#F5C431" },
-  { label: "Koralle und Nacht", farbe1: "#E8604C", farbe2: "#1F2A44" },
-  { label: "Salbei und Sand", farbe1: "#5E8C6A", farbe2: "#E8DCC4" },
-  { label: "Petrol und Kupfer", farbe1: "#0F5E6B", farbe2: "#C7743E" },
-  { label: "Graphit und Rot", farbe1: "#22272E", farbe2: "#D7263D" },
 ]
 
 /** Welche Seiten haben eine Wand: hinten, links, rechts */

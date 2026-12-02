@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon, Robot01Icon, UserIcon } from "@hugeicons/core-free-icons"
 import { Button } from "@ui-sdk/react/button"
@@ -11,7 +11,10 @@ import { Configurator } from "./Configurator"
 import { START, STANDTYPEN, type StandConfig } from "./config"
 import { euro, positionen, preisrahmen } from "./pricing"
 import { abonniereProtokoll, agent, type Eintrag } from "./agent"
-import type { Szene } from "./Booth3D"
+import type { Szene, Verschieben } from "./Booth3D"
+import { plane, pruefeVerschiebung, type Layout } from "./layout"
+import { LEERE_MARKE, type MarkenInfo } from "./dienste"
+import { registriereStandWerkzeuge } from "./webmcp"
 
 const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
 
@@ -173,9 +176,31 @@ function PreisBox({ c }: { c: StandConfig }) {
   )
 }
 
+/** Zeigt, was nicht auf die Fläche passt, und bietet das automatische Anordnen an */
+function GrundrissHinweis({ l, c, set, meldung }: { l: Layout; c: StandConfig; set: <K extends keyof StandConfig>(k: K, v: StandConfig[K]) => void; meldung: string }) {
+  const vonHand = Object.keys(c.verschoben ?? {}).length
+  if (!l.versteckt.length && !vonHand && !meldung) return null
+  return (
+    <div className="grundriss-hinweis" role="status">
+      {meldung && <p>{meldung}</p>}
+      {l.versteckt.length > 0 && <p>Passt gerade nicht auf die Fläche: {l.versteckt.map((v) => v.name).join(", ")}.</p>}
+      {vonHand > 0 && (
+        <button type="button" className="knopf-text" onClick={() => set("verschoben", {})}>
+          Automatisch anordnen
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Hero({
   c,
   set,
+  l,
+  v,
+  meldung,
+  marke,
+  setMarke,
   kiOffen,
   setKiOffen,
   variante,
@@ -183,6 +208,11 @@ function Hero({
 }: {
   c: StandConfig
   set: <K extends keyof StandConfig>(k: K, v: StandConfig[K]) => void
+  l: Layout
+  v: Verschieben
+  meldung: string
+  marke: MarkenInfo
+  setMarke: (m: MarkenInfo) => void
   kiOffen: boolean
   setKiOffen: (v: boolean) => void
   variante: Variante
@@ -195,7 +225,7 @@ function Hero({
       <KiSidebar offen={kiOffen} schliessen={() => setKiOffen(false)} />
       <div className="buehne">
         <Suspense fallback={<div className="h-full w-full" />}>
-          <Booth3D c={c} szene={szene} />
+          <Booth3D c={c} szene={szene} l={l} v={v} />
         </Suspense>
         <motion.div
           className="hero-text"
@@ -214,6 +244,7 @@ function Hero({
             KI-Assistent
           </button>
         )}
+        <GrundrissHinweis l={l} c={c} set={set} meldung={meldung} />
         <div className="buehne-fuss">
           <SegmentedControl
             aria-label="Design-Variante"
@@ -228,12 +259,12 @@ function Hero({
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-          <p className="buehne-hinweis">Ziehen zum Drehen</p>
+          <p className="buehne-hinweis">Ziehen zum Drehen · Möbel ziehen zum Verschieben, Doppelklick dreht</p>
         </div>
       </div>
       <aside className="panel" aria-label="Stand zusammenstellen">
         <div className="panel-scroll">
-          <Configurator c={c} set={set} />
+          <Configurator c={c} set={set} marke={marke} setMarke={setMarke} />
         </div>
         <PreisBox c={c} />
       </aside>
@@ -429,11 +460,53 @@ export function App() {
     document.documentElement.dataset.variante = variante
   }, [variante])
 
+  // Grundriss: der Planer stellt alles kollisionsfrei auf
+  const l = useMemo(() => plane(c), [c])
+  const [marke, setMarke] = useState<MarkenInfo>(LEERE_MARKE)
+  const [meldung, setMeldung] = useState("")
+  const cRef = useRef(c)
+  cRef.current = c
+  const melde = useCallback((text: string) => {
+    setMeldung(text)
+    window.setTimeout(() => setMeldung((m) => (m === text ? "" : m)), 4500)
+  }, [])
+  const verschieben = useMemo<Verschieben>(
+    () => ({
+      pruefe: (id, x, z, rot) => pruefeVerschiebung(cRef.current, id, x, z, rot).ok,
+      setze: (id, x, z, rot) => {
+        const r = pruefeVerschiebung(cRef.current, id, x, z, rot)
+        const name = plane(cRef.current).teile.find((p) => p.id === id)?.name ?? "Das Teil"
+        if (!r.ok) {
+          melde(`${name} passt dort nicht hin: es stößt an etwas oder versperrt einen Laufweg.`)
+          return
+        }
+        setC((alt) => ({ ...alt, verschoben: { ...alt.verschoben, [id]: { x, z, rot } } }))
+      },
+    }),
+    [melde],
+  )
+  // Zusätzliche WebMCP-Werkzeuge für die KI des Besuchers
+  useEffect(
+    () =>
+      registriereStandWerkzeuge({
+        lies: () => cRef.current,
+        aendere: (f) =>
+          setC((alt) => {
+            const neu = f(alt)
+            cRef.current = neu
+            return neu
+          }),
+        marke: (f) => setMarke((m) => f(m)),
+        melde,
+      }),
+    [melde],
+  )
+
   return (
     <>
       <Kopf kiOffen={kiOffen} toggleKi={() => setKiOffen((o) => !o)} />
       <main>
-        <Hero c={c} set={set} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} />
+        <Hero c={c} set={set} l={l} v={verschieben} meldung={meldung} marke={marke} setMarke={setMarke} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} />
         <Angebot c={c} />
         <Ablauf />
         <Fragen />

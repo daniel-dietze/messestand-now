@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
+import { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
-import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight } from "@react-three/drei"
+import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight, useGLTF } from "@react-three/drei"
 import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
-import { type StandConfig, bodenHex, waende } from "./config"
+import { type EigenesObjekt, type StandConfig, bodenHex, waende } from "./config"
+import { STELE_B, WAND, grossbildOrt, type Layout, type Teil } from "./layout"
 import { useGrafik } from "./grafik"
 
-const WAND = 0.08
 const ALU = "#C9CED3"
 const reduce =
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -399,12 +399,22 @@ function Bildschirm({ w, h, tex }: { w: number; h: number; tex: THREE.Texture | 
   )
 }
 
-function Stele({ h }: { h: number }) {
+
+function Stele({ h, vorne, hinten }: { h: number; vorne: THREE.Texture | null; hinten: THREE.Texture | null }) {
   return (
     <group>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.6, h, 0.14]} />
+        <boxGeometry args={[STELE_B, h, 0.14]} />
         <meshStandardMaterial color="#F4F5F6" roughness={0.8} />
+      </mesh>
+      {/* Bedruckte Flächen vorn und hinten */}
+      <mesh position={[0, h / 2, 0.0705]}>
+        <planeGeometry args={[STELE_B, h]} />
+        <meshStandardMaterial map={vorne} color={vorne ? "#ffffff" : "#F4F5F6"} roughness={0.9} />
+      </mesh>
+      <mesh position={[0, h / 2, -0.0705]} rotation={[0, Math.PI, 0]}>
+        <planeGeometry args={[STELE_B, h]} />
+        <meshStandardMaterial map={hinten} color={hinten ? "#ffffff" : "#F4F5F6"} roughness={0.9} />
       </mesh>
       {[-1.1, 1.1].map((x) => (
         <mesh key={x} position={[x, 0.03, 0]} castShadow>
@@ -561,7 +571,7 @@ function Spot({ pos, ziel, an, nacht }: { pos: V3; ziel: V3; an: boolean; nacht:
 
 /* ---------------------------------------------------------------- Passanten */
 
-function Passant({ z, speed, phase, farbe }: { z: number; speed: number; phase: number; farbe: string }) {
+function Passant({ z, speed, phase, farbe, achse = "x" }: { z: number; speed: number; phase: number; farbe: string; achse?: "x" | "z" }) {
   const g = useRef<THREE.Group>(null!)
   const l = useRef<THREE.Group>(null!)
   const r = useRef<THREE.Group>(null!)
@@ -570,7 +580,8 @@ function Passant({ z, speed, phase, farbe }: { z: number; speed: number; phase: 
     const tt = reduce ? phase : clock.elapsedTime + phase
     const span = 34
     const x = ((((tt * speed) % span) + span) % span) - span / 2
-    g.current.position.set(x, 0, z)
+    if (achse === "x") g.current.position.set(x, 0, z)
+    else g.current.position.set(z, 0, x)
     const schritt = reduce ? 0 : Math.sin(tt * Math.abs(speed) * 5.5)
     g.current.position.y = Math.abs(schritt) * 0.025
     l.current.rotation.x = schritt * 0.45
@@ -578,7 +589,7 @@ function Passant({ z, speed, phase, farbe }: { z: number; speed: number; phase: 
   })
   const mat = <meshStandardMaterial color={farbe} roughness={0.95} transparent opacity={0.62} depthWrite={false} />
   return (
-    <group ref={g} rotation-y={dir > 0 ? Math.PI / 2 : -Math.PI / 2}>
+    <group ref={g} rotation-y={achse === "x" ? (dir > 0 ? Math.PI / 2 : -Math.PI / 2) : dir > 0 ? 0 : Math.PI}>
       <mesh position={[0, 1.22, 0]} castShadow>
         <capsuleGeometry args={[0.19, 0.48, 6, 16]} />
         {mat}
@@ -603,27 +614,205 @@ function Passant({ z, speed, phase, farbe }: { z: number; speed: number; phase: 
   )
 }
 
+/* ---------------------------------------------------------------- Bausteine aus dem Grundriss */
+
+function Kabine({ h }: { h: number }) {
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[1.5, h, 1.5]} />
+        <meshStandardMaterial color="#E6E8EB" roughness={0.8} />
+      </mesh>
+      <mesh position={[0.25, 1.05, 0.751]}>
+        <planeGeometry args={[0.85, 2.05]} />
+        <meshStandardMaterial color="#C9CDD2" roughness={0.6} />
+      </mesh>
+      <mesh position={[0.55, 1.05, 0.76]}>
+        <boxGeometry args={[0.03, 0.2, 0.02]} />
+        <meshStandardMaterial color="#1b1e23" metalness={0.6} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Couch hinten, Tisch davor: so groß wie die Grundfläche im Planer */
+function Lounge({ bezug }: { bezug: string }) {
+  return (
+    <group>
+      <group position={[0, -0.064, -0.55]}>
+        <Couch bezug={bezug} />
+      </group>
+      <group position={[0, 0, 0.5]}>
+        <Couchtisch />
+      </group>
+    </group>
+  )
+}
+
+function GlbModell({ url, b, t, h }: { url: string; b: number; t: number; h: number }) {
+  const { scene } = useGLTF(url)
+  const kopie = useMemo(() => {
+    const k = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(k)
+    const g = box.getSize(new THREE.Vector3())
+    const s = Math.min(b / Math.max(g.x, 0.001), t / Math.max(g.z, 0.001), h / Math.max(g.y, 0.001))
+    k.scale.setScalar(s)
+    const mitte = box.getCenter(new THREE.Vector3())
+    k.position.set(-mitte.x * s, -box.min.y * s, -mitte.z * s)
+    k.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true
+    })
+    return k
+  }, [scene, b, t, h])
+  return <primitive object={kopie} />
+}
+
+/** 3D-Objekt, das die KI des Nutzers übergeben hat: GLB oder einfache Formen */
+function ObjektModell({ o }: { o: EigenesObjekt | undefined }) {
+  if (!o) return null
+  if (o.glb)
+    return (
+      <Suspense fallback={<mesh position={[0, o.h / 2, 0]}><boxGeometry args={[o.b, o.h, o.t]} /><meshStandardMaterial color="#9aa3ad" wireframe /></mesh>}>
+        <GlbModell url={o.glb} b={o.b} t={o.t} h={o.h} />
+      </Suspense>
+    )
+  return (
+    <group>
+      {(o.formen ?? []).map((f, i) => (
+        <mesh key={i} position={f.pos} castShadow receiveShadow>
+          {f.form === "box" && <boxGeometry args={f.groesse} />}
+          {f.form === "zylinder" && <cylinderGeometry args={[f.groesse[0] / 2, f.groesse[0] / 2, f.groesse[1], 32]} />}
+          {f.form === "kugel" && <sphereGeometry args={[f.groesse[0] / 2, 32, 16]} />}
+          <meshStandardMaterial color={f.farbe} roughness={0.6} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/* ---------------------------------------------------------------- Verschieben */
+
+export interface Verschieben {
+  pruefe: (id: string, x: number, z: number, rot: number) => boolean
+  setze: (id: string, x: number, z: number, rot: number) => void
+}
+
+const ZiehenCtx = createContext<{ v: Verschieben | null; orbit: (an: boolean) => void; stand: React.RefObject<THREE.Group | null> } | null>(null)
+
+/** Teil auf der Fläche: lässt sich ziehen, Doppelklick dreht um 90 Grad */
+function Verschiebbar({ p, delay, children }: { p: Teil; delay: number; children: ReactNode }) {
+  const ctx = useContext(ZiehenCtx)
+  const [zug, setZug] = useState<{ x: number; z: number; ok: boolean } | null>(null)
+  const greif = useRef<{ dx: number; dz: number } | null>(null)
+  const ebene = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), [])
+  const punkt = useMemo(() => new THREE.Vector3(), [])
+  const zuletzt = useRef(0)
+
+  const lokal = (ray: THREE.Ray) => {
+    if (!ray.intersectPlane(ebene, punkt) || !ctx?.stand.current) return null
+    const v = ctx.stand.current.worldToLocal(punkt.clone())
+    return { x: v.x, z: v.z }
+  }
+  const raster = (v: number) => Math.round(v * 20) / 20
+  const quer = Math.abs(Math.sin(p.rot)) > 0.5
+  const fb = quer ? p.t : p.b
+  const ft = quer ? p.b : p.t
+  const y = p.art === "kabine" || p.art === "lounge" ? 0.064 : 0.064
+
+  return (
+    <group
+      onPointerDown={(e) => {
+        if (!ctx?.v) return
+        e.stopPropagation()
+        const v = lokal(e.ray)
+        if (!v) return
+        ;(e.target as Element).setPointerCapture?.(e.pointerId)
+        greif.current = { dx: v.x - p.x, dz: v.z - p.z }
+        ctx.orbit(false)
+        setZug({ x: p.x, z: p.z, ok: true })
+      }}
+      onPointerMove={(e) => {
+        if (!greif.current || !ctx?.v) return
+        e.stopPropagation()
+        const v = lokal(e.ray)
+        if (!v) return
+        const x = raster(v.x - greif.current.dx)
+        const z = raster(v.z - greif.current.dz)
+        const jetzt = performance.now()
+        let ok = zug?.ok ?? true
+        if (jetzt - zuletzt.current > 90) {
+          zuletzt.current = jetzt
+          ok = ctx.v.pruefe(p.id, x, z, p.rot)
+        }
+        setZug({ x, z, ok })
+      }}
+      onPointerUp={(e) => {
+        if (!greif.current || !ctx?.v) return
+        e.stopPropagation()
+        greif.current = null
+        ctx.orbit(true)
+        if (zug && (Math.abs(zug.x - p.x) > 0.02 || Math.abs(zug.z - p.z) > 0.02)) ctx.v.setze(p.id, zug.x, zug.z, p.rot)
+        setZug(null)
+      }}
+      onDoubleClick={(e) => {
+        if (!ctx?.v) return
+        e.stopPropagation()
+        ctx.v.setze(p.id, p.x, p.z, Math.round(((p.rot + Math.PI / 2) / (Math.PI / 2)) % 4) * (Math.PI / 2))
+      }}
+      onPointerOver={() => {
+        if (ctx?.v) document.body.style.cursor = "grab"
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = ""
+      }}
+    >
+      <Anim pos={zug ? [zug.x, y, zug.z] : [p.x, p.art === "kabine" ? 0 : y, p.z]} rot={p.rot} delay={delay}>
+        {children}
+      </Anim>
+      {zug && (
+        <mesh position={[zug.x, 0.08, zug.z]} rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[fb + 0.1, ft + 0.1]} />
+          <meshBasicMaterial color={zug.ok ? "#3DDC84" : "#FF4D4D"} transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
 /* ---------------------------------------------------------------- Stand */
 
-function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
+function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
   const b = c.breite
   const t = c.tiefe
   const h = Number(c.hoehe)
   const w = waende(c.typ)
   const insel = c.typ === "insel"
-  const hatSeite = w.links || w.rechts
   const marke = { farbe1: c.farbe1, farbe2: c.farbe2, firma: c.firma, logo: c.logo, schrift: c.schrift }
+  const teil = (id: string) => l.teile.find((p) => p.id === id) ?? null
 
   // Rückwand bzw. Turm in der Mitte bei Insel
-  const turmB = Math.min(3.2, b - 1.2)
-  const rueckB = insel ? turmB : b - WAND * 2
+  const turmB = l.turmB
+  const rueckB = l.rueckB
   const rueckH = insel ? h + 0.3 : h
-  const rueckZ = insel ? -0.3 + 0.13 : -t / 2 + WAND + 0.006
-  const versatz = c.kabine && !insel ? Math.min(0.2, 1.75 / b / 2) : 0
+  const rueckZ = l.rueckZ
+  const kabine = teil("kabine")
+  const versatz = kabine && !insel && kabine.x < 0 ? Math.min(0.2, 1.75 / b / 2) : 0
 
-  // Logo und Name rücken zur Seite, wenn das Großbild mittig an der Rückwand hängt
-  const gbMitte = c.grossbild !== "keins" && c.grossbildPos === "rueckwand" && !insel
-  const markenVersatz = gbMitte ? (c.kabine ? 0.32 : -0.32) : versatz
+  const stele = teil("stele")
+  const steleH = Math.min(h, 2.8)
+  const gbOrt = l.gb?.ort ?? grossbildOrt(c)
+
+  // Logo rückt zur Seite, wenn das Großbild mittig an der Rückwand hängt oder die Stele davor steht
+  let markenVersatz = l.gb && gbOrt === "rueckwand" ? (kabine && !insel ? 0.32 : -0.32) : versatz
+  if (stele && Math.abs(stele.z - rueckZ) < 2.5) {
+    // Den größeren freien Bereich neben der Stele nutzen
+    const links0 = -rueckB / 2
+    const links1 = Math.min(rueckB / 2, stele.x - STELE_B / 2)
+    const rechts0 = Math.max(-rueckB / 2, stele.x + STELE_B / 2)
+    const rechts1 = rueckB / 2
+    const [f0, f1] = rechts1 - rechts0 >= links1 - links0 ? [rechts0, rechts1] : [links0, links1]
+    if (f1 - f0 > 0.9) markenVersatz = (f0 + f1) / 2 / rueckB
+  }
   const texRueck = useGrafik({ ...marke, breite: rueckB, hoehe: rueckH, motiv: c.motivRueck, versatz: markenVersatz, art: "wand" })
   const seitenT = t - WAND
   const texLinks = useGrafik({ ...marke, breite: seitenT, hoehe: h, motiv: c.motivLinks, art: "seite" })
@@ -631,22 +820,15 @@ function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
   const texFront = useGrafik({ ...marke, breite: 1.4, hoehe: 0.95, motiv: null, art: "front" })
   const texScreen = useGrafik({ ...marke, breite: 2.2, hoehe: 1.24, motiv: c.motivRueck ?? c.motivLinks ?? c.motivRechts, art: "screen" })
 
-  // Großbild: wo hängt es?
-  let gbPos = c.grossbildPos
-  if (gbPos === "rueckwand" && insel) gbPos = "stele"
-  if (gbPos === "seitenwand" && !hatSeite) gbPos = "stele"
+  const texTurmHinten = useGrafik({ ...marke, breite: rueckB, hoehe: rueckH, motiv: c.motivRueck, art: "wand" })
+  const texSteleVorn = useGrafik({ ...marke, breite: STELE_B, hoehe: steleH, motiv: c.motivLinks ?? c.motivRueck, art: "stele" })
+  const texSteleHinten = useGrafik({ ...marke, breite: STELE_B, hoehe: steleH, motiv: c.motivRechts ?? c.motivRueck, art: "seite" })
+
+  // Großbild aus dem Grundriss
   const gbW = 2.21
   const gbH = 1.25
-  const gbY = Math.min(h - 0.95, 1.6)
-  let gb: { pos: V3; rot: number; normal: V3 } = { pos: [0, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
-  if (gbPos === "rueckwand") gb = { pos: [versatz * b, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
-  if (gbPos === "seitenwand")
-    gb = w.links
-      ? { pos: [-b / 2 + WAND + 0.04, gbY, 0], rot: Math.PI / 2, normal: [1, 0, 0] }
-      : { pos: [b / 2 - WAND - 0.04, gbY, 0], rot: -Math.PI / 2, normal: [-1, 0, 0] }
-  const steleH = Math.min(h, 2.8)
-  const stelePos: V3 = [-b * 0.18, 0, t * 0.02]
-  if (gbPos === "stele") gb = { pos: [stelePos[0], Math.min(steleH - 0.85, 1.7), stelePos[2] + 0.08], rot: 0, normal: [0, 0, 1] }
+  const gb: { pos: V3; rot: number; normal: V3 } = l.gb ?? { pos: [0, 1.6, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
+  const gbPos = gbOrt
 
   const traversY = h + 0.45
   const beamerPos: V3 = [
@@ -666,63 +848,6 @@ function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
       : (i - (Math.max(c.screens, 1) - 1) / 2) * 1.45
     return { x: x + versatz * b, show: i < c.screens && Math.abs(x) + 0.65 < rueckB / 2 }
   })
-
-  // Theken an der Front
-  const theken = Array.from({ length: 3 }, (_, i) => {
-    const n = Math.max(c.theken, 1)
-    const abstand = Math.min(1.8, (b - 1.6) / n)
-    return { x: (i - (n - 1) / 2) * abstand - (c.lounge ? b * 0.12 : 0), show: i < c.theken }
-  })
-
-  // Stehtische im offenen Bereich
-  const stehtische = Array.from({ length: 4 }, (_, i) => ({
-    pos: [(-0.35 + (i % 2) * 0.3) * b + (i > 1 ? 0.15 * b : 0), 0, (i > 1 ? -0.05 : 0.18) * t] as V3,
-    show: i < c.stehtische,
-  }))
-
-  // Sideboards an der Rückwand, links beginnend (rechts von der Kabine)
-  const sbStart = -b / 2 + 0.95 + (c.kabine && !insel ? 1.65 : 0)
-  const sideboards = Array.from({ length: 3 }, (_, i) => ({
-    pos: [sbStart + i * 1.75, 0.064, (insel ? -0.3 - 0.4 : -t / 2 + WAND + 0.26)] as V3,
-    show: i < c.sideboards && sbStart + i * 1.75 + 0.8 < b / 2 - (c.lounge ? 2.4 : 0.3),
-    rot: insel ? Math.PI : 0,
-  }))
-
-  // Vitrinen an der linken Seite
-  const vitrinen = Array.from({ length: 2 }, (_, i) => ({
-    pos: [-b / 2 + 0.45, 0.064, -t / 2 + 2.1 + i * 0.85] as V3,
-    show: i < c.vitrinen && -t / 2 + 2.1 + i * 0.85 < t / 2 - 1.3,
-  }))
-
-  // Sitzreihen vor dem Großbild, alle schauen zum Bild
-  const blick: V3 = c.grossbild !== "keins" ? gb.normal : [0, 0, 1]
-  const bildPunkt: V3 = c.grossbild !== "keins" ? [gb.pos[0], 0, gb.pos[2]] : [0, 0, insel ? -0.3 : -t / 2]
-  const quer: V3 = [-blick[2], 0, blick[0]]
-  const sitzRot = Math.atan2(-blick[0], -blick[2]) + Math.PI
-  const proReihe = Math.max(2, Math.min(5, Math.floor((Math.abs(quer[0]) > 0.5 ? b : t) / 0.75) - 2))
-  const sitzStart = 2.0
-  const stuehle = Array.from({ length: 12 }, (_, i) => {
-    const reihe = Math.floor(i / proReihe)
-    const n = Math.min(proReihe, c.stuehle - reihe * proReihe)
-    const spalte = i % proReihe
-    const off = (spalte - (n - 1) / 2) * 0.62
-    const tief = sitzStart + reihe * 0.9
-    return {
-      pos: [bildPunkt[0] + blick[0] * tief + quer[0] * off, 0.064, bildPunkt[2] + blick[2] * tief + quer[2] * off] as V3,
-      show: i < c.stuehle,
-    }
-  })
-  const reihen = Math.ceil(c.stuehle / proReihe)
-  const baenke = Array.from({ length: 2 }, (_, i) => {
-    const tief = sitzStart + (reihen + i) * 0.9 + 0.1
-    return {
-      pos: [bildPunkt[0] + blick[0] * tief, 0.064, bildPunkt[2] + blick[2] * tief] as V3,
-      show: i < c.baenke,
-    }
-  })
-
-  // Bar vorne rechts
-  const barPos: V3 = [b / 2 - 1.55, 0.064, t / 2 - 1.3]
 
   // Spots als Kranz an der Traverse
   const inset = 0.3
@@ -753,7 +878,6 @@ function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
   const echteSpots = new Set(spots.length <= 4 ? spots.map((_, i) => i) : [0, Math.floor(spots.length / 3), Math.floor((2 * spots.length) / 3), spots.length - 1])
 
   const bezug = c.polster ? c.farbe1 : "#4A525C"
-  const lounge: V3 = [b / 2 - 1.45, 0, -t / 2 + 1.1]
 
   return (
     <group>
@@ -769,30 +893,15 @@ function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
 
       {/* Grafik Rückwand bzw. Turm */}
       <Block pos={[0, rueckH / 2, rueckZ]} size={[rueckB, rueckH, 0.012]} color="#ffffff" map={texRueck} roughness={0.9} show={w.hinten || insel} delay={0.45} />
+      {/* Insel: Turm auch hinten bedruckt */}
+      <group rotation={[0, Math.PI, 0]}>
+        <Block pos={[0, rueckH / 2, 0.3 + 0.13]} size={[rueckB, rueckH, 0.012]} color="#ffffff" map={texTurmHinten} roughness={0.9} show={insel} delay={0.5} />
+      </group>
       {/* Grafik Seitenwände */}
       <Block pos={[-b / 2 + WAND + 0.006, h / 2, WAND / 2]} size={[0.012, h, seitenT]} color="#ffffff" map={texLinks} roughness={0.9} show={w.links} delay={0.5} />
       <Block pos={[b / 2 - WAND - 0.006, h / 2, WAND / 2]} size={[0.012, h, seitenT]} color="#ffffff" map={texRechts} roughness={0.9} show={w.rechts} delay={0.5} />
 
-      {/* Kabine */}
-      <Anim pos={[-b / 2 + 0.85, 0, -t / 2 + 0.85]} show={c.kabine && !insel} delay={0.5}>
-        <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-          <boxGeometry args={[1.5, h, 1.5]} />
-          <meshStandardMaterial color="#E6E8EB" roughness={0.8} />
-        </mesh>
-        <mesh position={[0.25, 1.05, 0.751]}>
-          <planeGeometry args={[0.85, 2.05]} />
-          <meshStandardMaterial color="#C9CDD2" roughness={0.6} />
-        </mesh>
-        <mesh position={[0.55, 1.05, 0.76]}>
-          <boxGeometry args={[0.03, 0.2, 0.02]} />
-          <meshStandardMaterial color="#1b1e23" metalness={0.6} />
-        </mesh>
-      </Anim>
-
       {/* Großbild: Display oder Beamer */}
-      <Anim pos={stelePos} show={c.grossbild !== "keins" && gbPos === "stele"} delay={0.6}>
-        <Stele h={steleH} />
-      </Anim>
       <Anim pos={gb.pos} rot={gb.rot} show={c.grossbild === "display"} delay={0.75}>
         <Bildschirm w={gbW} h={gbH} tex={texScreen} />
       </Anim>
@@ -823,65 +932,31 @@ function Stand({ c, nacht }: { c: StandConfig; nacht: boolean }) {
         </Anim>
       ))}
 
-      {/* Theken */}
-      {theken.map((k, i) => (
-        <Anim key={`t${i}`} pos={[k.x, 0.064, t / 2 - 0.75]} show={k.show} delay={0.6 + i * 0.08}>
-          <Theke front={texFront} />
-        </Anim>
+      {/* Alle Teile aus dem Grundriss */}
+      {l.teile.map((p, i) => (
+        <Verschiebbar key={p.id} p={p} delay={0.6 + i * 0.04}>
+          {p.art === "kabine" && <Kabine h={h} />}
+          {p.art === "stele" && <Stele h={steleH} vorne={texSteleVorn} hinten={texSteleHinten} />}
+          {p.art === "theke" && <Theke front={texFront} />}
+          {p.art === "bar" && (
+            <group position={[0, 0, -0.4]}>
+              <Bar front={texFront} farbe={c.farbe1} />
+            </group>
+          )}
+          {p.art === "lounge" && <Lounge bezug={bezug} />}
+          {p.art === "sideboard" && <Sideboard />}
+          {p.art === "vitrine" && <Vitrine farbe={c.farbe1} />}
+          {p.art === "stehtisch" && <Stehtisch husse={c.farbe2} />}
+          {p.art === "pflanze" && <Pflanze seed={i * 4 + 3} />}
+          {p.art === "vortrag" &&
+            p.sitze?.map((st, k) => (
+              <group key={k} position={[st.x, 0, st.z]} rotation-y={Math.PI}>
+                {st.art === "stuhl" ? <Stuhl /> : <Bank />}
+              </group>
+            ))}
+          {p.art === "objekt" && <ObjektModell o={c.objekte.find((o) => o.id === p.id)} />}
+        </Verschiebbar>
       ))}
-
-      {/* Lounge */}
-      <Anim pos={lounge} show={c.lounge && b >= 4 && t >= 3} delay={0.8}>
-        <Couch bezug={bezug} />
-      </Anim>
-      <Anim pos={[lounge[0], 0.064, lounge[2] + 1.05]} show={c.lounge && b >= 4 && t >= 3} delay={0.9}>
-        <Couchtisch />
-      </Anim>
-
-      {/* Stehtische */}
-      {stehtische.map((s, i) => (
-        <Anim key={`st${i}`} pos={[s.pos[0], 0.064, s.pos[2]]} show={s.show} delay={0.85 + i * 0.06}>
-          <Stehtisch husse={c.farbe2} />
-        </Anim>
-      ))}
-
-      {/* Pflanzen */}
-      <Anim pos={[b / 2 - 0.35, 0.064, -t / 2 + 0.35]} show={c.pflanzen} delay={1}>
-        <Pflanze seed={3} />
-      </Anim>
-      <Anim pos={[-b / 2 + 0.35, 0.064, t / 2 - 0.35]} show={c.pflanzen && b >= 5} delay={1.05}>
-        <Pflanze seed={7} />
-      </Anim>
-
-      {/* Bar */}
-      <Anim pos={barPos} show={c.bar && b >= 5} delay={0.7}>
-        <Bar front={texFront} farbe={c.farbe1} />
-      </Anim>
-
-      {/* Stauraum */}
-      {sideboards.map((sb, i) => (
-        <Anim key={`sb${i}`} pos={sb.pos} rot={sb.rot} show={sb.show} delay={0.7 + i * 0.06}>
-          <Sideboard />
-        </Anim>
-      ))}
-      {vitrinen.map((v, i) => (
-        <Anim key={`vi${i}`} pos={v.pos} show={v.show} delay={0.75 + i * 0.06}>
-          <Vitrine farbe={c.farbe1} />
-        </Anim>
-      ))}
-
-      {/* Vortragsbereich */}
-      {stuehle.map((st, i) => (
-        <Anim key={`ch${i}`} pos={st.pos} rot={sitzRot} show={st.show} delay={0.8 + i * 0.03}>
-          <Stuhl />
-        </Anim>
-      ))}
-      {baenke.map((bk, i) => (
-        <Anim key={`bk${i}`} pos={bk.pos} rot={sitzRot} show={bk.show} delay={0.9 + i * 0.05}>
-          <Bank />
-        </Anim>
-      ))}
-
       {/* Traverse mit Spot-Kranz */}
       <Traverse b={b} t={t} y={traversY} show={c.licht} />
       {spots.map((sp, i) =>
@@ -956,9 +1031,22 @@ function Bildausschnitt() {
   return null
 }
 
-export function Booth3D({ c, szene }: { c: StandConfig; szene: Szene }) {
+export function Booth3D({ c, szene, l, v }: { c: StandConfig; szene: Szene; l: Layout; v: Verschieben | null }) {
   const controls = useRef<OrbitControlsImpl | null>(null)
+  const stand = useRef<THREE.Group | null>(null)
   const gangZ = c.tiefe / 2 + 2.1
+  const gangX = c.breite / 2 + 2.1
+  const ziehen = useMemo(
+    () => ({
+      v,
+      stand,
+      orbit: (an: boolean) => {
+        if (controls.current) controls.current.enabled = an
+      },
+    }),
+    [v],
+  )
+  const farben = szene.nacht ? ["#9AA3AD", "#7E8893", "#8C96A1"] : ["#D5D9DE", "#C3C9D0", "#CBD0D6"]
 
   return (
     <Canvas
@@ -987,16 +1075,48 @@ export function Booth3D({ c, szene }: { c: StandConfig; szene: Szene }) {
         <Lightformer intensity={0.8} position={[-6, 3, 4]} rotation-y={Math.PI / 2} scale={[8, 3, 1]} />
       </Environment>
 
-      <group position={[0, 0, 0.3]}>
-        <Stand c={c} nacht={szene.nacht} />
-        {/* Gang mit Passanten */}
+      <group position={[0, 0, 0.3]} ref={stand}>
+        <ZiehenCtx.Provider value={ziehen}>
+          <Stand c={c} nacht={szene.nacht} l={l} />
+        </ZiehenCtx.Provider>
+        {/* Gänge mit Passanten an allen offenen Seiten */}
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.0015, gangZ]} receiveShadow>
           <planeGeometry args={[60, 3]} />
           <meshStandardMaterial color={szene.gang} roughness={1} />
         </mesh>
-        <Passant z={gangZ - 0.6} speed={0.75} phase={4} farbe={szene.nacht ? "#9AA3AD" : "#D5D9DE"} />
-        <Passant z={gangZ + 0.5} speed={-0.62} phase={11} farbe={szene.nacht ? "#7E8893" : "#C3C9D0"} />
-        <Passant z={gangZ + 0.1} speed={0.9} phase={27} farbe={szene.nacht ? "#8C96A1" : "#CBD0D6"} />
+        <Passant z={gangZ - 0.6} speed={0.75} phase={4} farbe={farben[0]} />
+        <Passant z={gangZ + 0.5} speed={-0.62} phase={11} farbe={farben[1]} />
+        <Passant z={gangZ + 0.1} speed={0.9} phase={27} farbe={farben[2]} />
+        {l.offen.includes("links") && (
+          <group>
+            <mesh rotation-x={-Math.PI / 2} position={[-gangX, 0.0014, 0]} receiveShadow>
+              <planeGeometry args={[3, 60]} />
+              <meshStandardMaterial color={szene.gang} roughness={1} />
+            </mesh>
+            <Passant achse="z" z={-gangX + 0.4} speed={0.7} phase={8} farbe={farben[1]} />
+            <Passant achse="z" z={-gangX - 0.5} speed={-0.8} phase={19} farbe={farben[0]} />
+          </group>
+        )}
+        {l.offen.includes("rechts") && (
+          <group>
+            <mesh rotation-x={-Math.PI / 2} position={[gangX, 0.0014, 0]} receiveShadow>
+              <planeGeometry args={[3, 60]} />
+              <meshStandardMaterial color={szene.gang} roughness={1} />
+            </mesh>
+            <Passant achse="z" z={gangX - 0.4} speed={-0.66} phase={3} farbe={farben[2]} />
+            <Passant achse="z" z={gangX + 0.5} speed={0.85} phase={14} farbe={farben[1]} />
+          </group>
+        )}
+        {l.offen.includes("hinten") && (
+          <group>
+            <mesh rotation-x={-Math.PI / 2} position={[0, 0.0013, -gangZ]} receiveShadow>
+              <planeGeometry args={[60, 3]} />
+              <meshStandardMaterial color={szene.gang} roughness={1} />
+            </mesh>
+            <Passant z={-gangZ + 0.3} speed={-0.72} phase={6} farbe={farben[0]} />
+            <Passant z={-gangZ - 0.4} speed={0.8} phase={22} farbe={farben[2]} />
+          </group>
+        )}
       </group>
 
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.002, 0]} receiveShadow>
