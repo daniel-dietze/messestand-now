@@ -1,6 +1,7 @@
 import { Component, Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Canvas, useFrame, useThree } from "@react-three/fiber"
-import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight, useGLTF } from "@react-three/drei"
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber"
+import { clone as klonMitSkelett } from "three/examples/jsm/utils/SkeletonUtils.js"
+import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight, useAnimations, useGLTF } from "@react-three/drei"
 import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import { type Bewegung, type EigenesObjekt, type Form, type StandConfig, bodenHex, waende } from "./config"
@@ -681,9 +682,17 @@ function Lounge({ bezug }: { bezug: string }) {
 }
 
 function GlbModell({ url, b, t, h }: { url: string; b: number; t: number; h: number }) {
-  const { scene } = useGLTF(url)
+  const { scene, animations } = useGLTF(url)
+  const wurzel = useRef<THREE.Group>(null!)
+  const { actions } = useAnimations(animations, wurzel)
+  useEffect(() => {
+    // Alle Animationen aus dem Modell in Schleife abspielen
+    const laufend = Object.values(actions).filter(Boolean)
+    laufend.forEach((a) => a!.reset().setLoop(THREE.LoopRepeat, Infinity).play())
+    return () => laufend.forEach((a) => a!.stop())
+  }, [actions])
   const kopie = useMemo(() => {
-    const k = scene.clone(true)
+    const k = klonMitSkelett(scene) as THREE.Group
     const box = new THREE.Box3().setFromObject(k)
     const g = box.getSize(new THREE.Vector3())
     const s = Math.min(b / Math.max(g.x, 0.001), t / Math.max(g.z, 0.001), h / Math.max(g.y, 0.001))
@@ -695,7 +704,11 @@ function GlbModell({ url, b, t, h }: { url: string; b: number; t: number; h: num
     })
     return k
   }, [scene, b, t, h])
-  return <primitive object={kopie} />
+  return (
+    <group ref={wurzel}>
+      <primitive object={kopie} />
+    </group>
+  )
 }
 
 /** Fängt kaputte Modelle ab, damit die Szene weiterläuft */
@@ -765,20 +778,38 @@ const RAD = Math.PI / 180
 function FormTeil({ f, versatz = [0, 0, 0] }: { f: Form; versatz?: [number, number, number] }) {
   const d = f.drehung ?? [0, 0, 0]
   const flaeche = f.oberflaeche ?? "matt"
+  const material = {
+    color: f.farbe,
+    roughness: flaeche === "metall" ? 0.28 : flaeche === "glanz" ? 0.18 : 0.6,
+    metalness: flaeche === "metall" ? 0.85 : 0,
+    envMapIntensity: flaeche === "metall" ? 1.4 : 1,
+    emissive: f.leuchtet ? f.farbe : "#000000",
+    emissiveIntensity: f.leuchtet ? 1.6 : 0,
+    toneMapped: !f.leuchtet,
+  }
   return (
-    <mesh position={[f.pos[0] - versatz[0], f.pos[1] - versatz[1], f.pos[2] - versatz[2]]} rotation={[d[0] * RAD, d[1] * RAD, d[2] * RAD]} castShadow receiveShadow>
+    <mesh position={[f.pos[0] - versatz[0], f.pos[1] - versatz[1], f.pos[2] - versatz[2]]} rotation={[d[0] * RAD, d[1] * RAD, d[2] * RAD]} castShadow={!f.leuchtet} receiveShadow>
       {f.form === "box" && <boxGeometry args={f.groesse} />}
       {f.form === "zylinder" && <cylinderGeometry args={[f.groesse[0] / 2, f.groesse[0] / 2, f.groesse[1], 40]} />}
       {f.form === "kegel" && <coneGeometry args={[f.groesse[0] / 2, f.groesse[1], 40]} />}
       {f.form === "kugel" && <sphereGeometry args={[f.groesse[0] / 2, 40, 24]} />}
-      <meshStandardMaterial
-        color={f.farbe}
-        roughness={flaeche === "metall" ? 0.28 : flaeche === "glanz" ? 0.18 : 0.6}
-        metalness={flaeche === "metall" ? 0.85 : 0}
-        envMapIntensity={flaeche === "metall" ? 1.4 : 1}
-      />
+      {f.textur ? (
+        <ModellGrenze ersatz={<meshStandardMaterial {...material} />}>
+          <Suspense fallback={<meshStandardMaterial {...material} />}>
+            <TexturMaterial url={f.textur} m={material} />
+          </Suspense>
+        </ModellGrenze>
+      ) : (
+        <meshStandardMaterial {...material} />
+      )}
     </mesh>
   )
+}
+
+function TexturMaterial({ url, m }: { url: string; m: Record<string, unknown> }) {
+  const tex = useLoader(THREE.TextureLoader, url)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return <meshStandardMaterial {...m} color="#ffffff" map={tex} />
 }
 
 /** Schwingt eine Formgruppe um ihren Drehpunkt */

@@ -213,7 +213,7 @@ export function registriereStandWerkzeuge(s: Steuerung) {
     {
       name: "objekt_hinzufuegen",
       description:
-        "Stellt ein eigenes 3D-Objekt auf den Stand, z. B. ein Produkt des Kunden, ein Gerät oder ein Auto. Entweder ein GLB-Modell (data:-URL oder https mit CORS, höchstens 25 MB) oder einfache Formen. Das Modell wird auf breite, tiefe und hoehe skaliert und kollisionsfrei platziert. Mit vitrine: true steht es in einer Glasvitrine nach Maß auf einem Sockel.",
+        "Stellt ein eigenes 3D-Objekt auf den Stand, z. B. ein Produkt des Kunden, ein Gerät, ein Auto oder ein Maskottchen. Entweder ein GLB-Modell (data:-URL oder https mit CORS, höchstens 25 MB; Texturen und Animationen im Modell werden übernommen, Animationen laufen in Schleife) oder bis zu 80 Formen (Box, Zylinder, Kegel, Kugel) mit Farbe, Oberfläche matt/glanz/metall, Drehung, Textur, Leuchten und Pendelbewegungen für Formgruppen. GLB wird auf breite, tiefe und hoehe skaliert, Formen nicht. Der Planer stellt es kollisionsfrei auf, x und z sind ein Wunsch. Mit vitrine: true steht es in einer Glasvitrine nach Maß auf einem Sockel.",
       inputSchema: {
         type: "object",
         properties: {
@@ -237,6 +237,8 @@ export function registriereStandWerkzeuge(s: Steuerung) {
                 drehung: { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3, description: "Grad um x, y, z" },
                 oberflaeche: { type: "string", enum: ["matt", "glanz", "metall"] },
                 gruppe: { type: "string", description: "Formen derselben Gruppe bewegen sich zusammen" },
+                textur: { type: "string", description: "Bild (PNG, JPG, WebP) als https mit CORS oder data:-URL, höchstens 2 MB; wird auf die Form gelegt" },
+                leuchtet: { type: "boolean", description: "Form leuchtet in ihrer Farbe" },
               },
               required: ["form", "groesse", "pos", "farbe"],
             },
@@ -289,7 +291,19 @@ export function registriereStandWerkzeuge(s: Steuerung) {
             drehung: f.drehung ? drei(f.drehung, 0) : undefined,
             oberflaeche: ["matt", "glanz", "metall"].includes(String(f.oberflaeche)) ? f.oberflaeche : undefined,
             gruppe: typeof f.gruppe === "string" ? f.gruppe.slice(0, 30) : undefined,
+            leuchtet: f.leuchtet === true || undefined,
+            textur: typeof f.textur === "string" ? f.textur : undefined,
           }))
+          // Texturen laden und als data:-URL einbetten (höchstens 10)
+          let n = 0
+          for (const f of o.formen) {
+            if (!f.textur) continue
+            if (++n > 10) {
+              f.textur = undefined
+              continue
+            }
+            f.textur = await alsDataUrl(f.textur, /^image\/(png|webp|jpeg)$/, 2e6)
+          }
           if (Array.isArray(i.bewegungen))
             o.bewegungen = (i.bewegungen as NonNullable<EigenesObjekt["bewegungen"]>).slice(0, 6).map((b) => ({
               gruppe: String(b.gruppe).slice(0, 30),

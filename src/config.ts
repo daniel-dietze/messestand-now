@@ -15,6 +15,10 @@ export interface Form {
   /** Drehung in Grad um x, y, z */
   drehung?: [number, number, number]
   oberflaeche?: "matt" | "glanz" | "metall"
+  /** Bild als Textur (data:-URL), wird auf die Form gelegt */
+  textur?: string
+  /** Leuchtet in ihrer Farbe, z. B. für Augen, LED-Streifen, Logos */
+  leuchtet?: boolean
   /** Formen mit derselben Gruppe bewegen sich zusammen */
   gruppe?: string
 }
