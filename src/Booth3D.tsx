@@ -1301,7 +1301,7 @@ const SCHRITT = 1.15 // m/s, gemütliches Messetempo
  * Der Kopf dreht sich zum Stand, solange er nah ist.
  */
 function Besucherkamera({ blick, c, l, controls }: { blick: Blick; c: StandConfig; l: Layout; controls: React.RefObject<OrbitControlsImpl | null> }) {
-  const { camera, size } = useThree()
+  const { camera, size, gl } = useThree()
   const pov = blick !== "ueberblick"
   const blickZiel = useRef(new THREE.Vector3(0, 1.4, 0.3))
   const start = useRef(0)
@@ -1314,29 +1314,88 @@ function Besucherkamera({ blick, c, l, controls }: { blick: Blick; c: StandConfi
     const xG = c.breite / 2 + 2.1
     const p = [new THREE.Vector3(-c.breite / 2 - 8, AUGE, zG)]
     if (l.offen.includes("rechts")) {
-      p.push(new THREE.Vector3(xG - 2.2, AUGE, zG), new THREE.Vector3(xG - 0.3, AUGE, zG - 0.4), new THREE.Vector3(xG, AUGE, zG - 2.2), new THREE.Vector3(xG, AUGE, -c.tiefe / 2 - 2.5))
+      p.push(new THREE.Vector3(xG - 2.2, AUGE, zG), new THREE.Vector3(xG - 0.3, AUGE, zG - 0.4), new THREE.Vector3(xG, AUGE, zG - 2.2), new THREE.Vector3(xG, AUGE, -c.tiefe / 2 + 0.6))
     } else {
       p.push(new THREE.Vector3(0, AUGE, zG + 0.15), new THREE.Vector3(c.breite / 2 + 8, AUGE, zG))
     }
     return new THREE.CatmullRomCurve3(p, false, "centripetal")
   }, [c.breite, c.tiefe, l.offen])
 
-  // Blickwinkel und Ausgangslage je Modus
+  // Blickwinkel: nur bei Moduswechsel oder echter Größenänderung, nicht beim Scrollen
+  const hoch = size.width / size.height < 0.9
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera
-    cam.fov = pov ? (size.width / size.height < 0.9 ? 70 : 56) : 34
+    cam.fov = pov ? (hoch ? 70 : 56) : 34
     if (pov) cam.clearViewOffset()
     cam.updateProjectionMatrix()
+  }, [pov, hoch, camera])
+
+  // Ausgangslage, nur wenn der Modus wechselt
+  const vorher = useRef<Blick>(blick)
+  useEffect(() => {
+    if (vorher.current === blick) return
+    vorher.current = blick
     start.current = performance.now()
-    if (!pov) {
-      // zurück in den Überblick
+    umsehen.current = { gier: 0, nick: 0 }
+    if (blick === "ueberblick") {
       camera.position.set(7.5, 4.3, 10.5)
       controls.current?.target.set(0, 1.2, 0)
       controls.current?.update()
     } else {
       blickZiel.current.copy(standMitte)
     }
-  }, [pov, blick, camera, size, controls, standMitte])
+  }, [blick, camera, controls, standMitte])
+
+  // Augenhöhe: mit der Maus umsehen (ziehen nach links, rechts, oben, unten)
+  const umsehen = useRef({ gier: 0, nick: 0 })
+  useEffect(() => {
+    if (blick !== "augenhoehe") return
+    const el = gl.domElement
+    let zieht: { x: number; y: number; g: number; n: number } | null = null
+    const runter = (e: PointerEvent) => {
+      zieht = { x: e.clientX, y: e.clientY, g: umsehen.current.gier, n: umsehen.current.nick }
+      el.setPointerCapture(e.pointerId)
+      el.style.cursor = "grabbing"
+    }
+    const zug = (e: PointerEvent) => {
+      if (!zieht) return
+      const k = 0.0025
+      umsehen.current.gier = THREE.MathUtils.clamp(zieht.g + (e.clientX - zieht.x) * k, -1.9, 1.9)
+      umsehen.current.nick = THREE.MathUtils.clamp(zieht.n + (e.clientY - zieht.y) * k, -0.7, 0.7)
+    }
+    const hoch = (e: PointerEvent) => {
+      zieht = null
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      el.style.cursor = "grab"
+    }
+    // Pfeiltasten für Tastatur
+    const taste = (e: KeyboardEvent) => {
+      if (document.activeElement && document.activeElement !== document.body && document.activeElement !== el) return
+      const s = 0.12
+      if (e.key === "ArrowLeft") umsehen.current.gier = Math.min(1.9, umsehen.current.gier + s)
+      else if (e.key === "ArrowRight") umsehen.current.gier = Math.max(-1.9, umsehen.current.gier - s)
+      else if (e.key === "ArrowUp") umsehen.current.nick = Math.min(0.7, umsehen.current.nick + s)
+      else if (e.key === "ArrowDown") umsehen.current.nick = Math.max(-0.7, umsehen.current.nick - s)
+      else return
+      e.preventDefault()
+    }
+    el.style.cursor = "grab"
+    el.style.touchAction = "none"
+    el.addEventListener("pointerdown", runter)
+    el.addEventListener("pointermove", zug)
+    el.addEventListener("pointerup", hoch)
+    el.addEventListener("pointercancel", hoch)
+    window.addEventListener("keydown", taste)
+    return () => {
+      el.style.cursor = ""
+      el.style.touchAction = ""
+      el.removeEventListener("pointerdown", runter)
+      el.removeEventListener("pointermove", zug)
+      el.removeEventListener("pointerup", hoch)
+      el.removeEventListener("pointercancel", hoch)
+      window.removeEventListener("keydown", taste)
+    }
+  }, [blick, gl])
 
   useFrame((_, dt) => {
     const ctl = controls.current
@@ -1347,22 +1406,22 @@ function Besucherkamera({ blick, c, l, controls }: { blick: Blick; c: StandConfi
     if (blick === "augenhoehe") {
       // steht im Gang, leicht seitlich, schaut auf die Mitte des Stands
       v.pos.set(c.breite * 0.18, AUGE + Math.sin(t * 0.7) * 0.006, zG + 0.6)
-      v.ziel.copy(standMitte)
+      // Grundrichtung zur Standmitte, gedreht um den Mausblick
+      const r = standMitte.clone().sub(v.pos)
+      const abstand = r.length()
+      const gier = Math.atan2(r.x, r.z) + umsehen.current.gier
+      const nick = Math.asin(r.y / abstand) - umsehen.current.nick
+      v.ziel.set(v.pos.x + Math.sin(gier) * Math.cos(nick) * abstand, v.pos.y + Math.sin(nick) * abstand, v.pos.z + Math.cos(gier) * Math.cos(nick) * abstand)
     } else {
       const lang = weg.getLength()
       const u = ((t * SCHRITT) / lang) % 1
       weg.getPointAt(u, v.pos)
       v.pos.y += Math.abs(Math.sin(t * SCHRITT * 5.2)) * 0.035 // Schritt
-      weg.getPointAt(Math.min(u + 3 / lang, 1), v.vor)
-      // Kopf zum Stand drehen, solange er nah und nicht schon hinter einem liegt
-      const vorwaerts = v.vor.clone().sub(v.pos).setY(0).normalize()
-      const zumStand = standMitte.clone().sub(v.pos).setY(0).normalize()
-      const davor = THREE.MathUtils.clamp((vorwaerts.dot(zumStand) + 0.35) / 0.8, 0, 1)
-      const naehe = THREE.MathUtils.clamp(1 - (v.pos.distanceTo(standMitte) - 4) / 9, 0, 0.8) * davor
-      v.ziel.copy(v.vor).lerp(standMitte, naehe)
+      // Der Blick bleibt die ganze Zeit beim Stand
+      v.ziel.copy(standMitte)
     }
     camera.position.lerp(v.pos, 1 - Math.exp(-dt * (blick === "vorbeigehen" ? 6 : 3)))
-    blickZiel.current.lerp(v.ziel, 1 - Math.exp(-dt * 2.5))
+    blickZiel.current.lerp(v.ziel, 1 - Math.exp(-dt * (blick === "augenhoehe" ? 12 : 2.5)))
     camera.lookAt(blickZiel.current)
   })
   return null
@@ -1375,13 +1434,13 @@ export function Booth3D({ c, szene, l, v, blick = "ueberblick" }: { c: StandConf
   const gangX = c.breite / 2 + 2.1
   const ziehen = useMemo(
     () => ({
-      v,
+      v: blick === "ueberblick" ? v : null,
       stand,
       orbit: (an: boolean) => {
         if (controls.current) controls.current.enabled = an
       },
     }),
-    [v],
+    [v, blick],
   )
   const farben = szene.nacht ? ["#9AA3AD", "#7E8893", "#8C96A1"] : ["#D5D9DE", "#C3C9D0", "#CBD0D6"]
 
@@ -1391,6 +1450,7 @@ export function Booth3D({ c, szene, l, v, blick = "ueberblick" }: { c: StandConf
       dpr={[1, 2]}
       camera={{ position: [7.5, 4.3, 10.5], fov: 34 }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
+      resize={{ scroll: false }}
       aria-label="3D-Ansicht deines Messestands. Ziehen zum Drehen."
     >
       <color attach="background" args={[szene.bg]} />

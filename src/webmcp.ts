@@ -6,6 +6,7 @@
 import { BILDSTILE, istHex, motivFeld, wandListe, type Bildstil, type EigenesObjekt, type StandConfig } from "./config"
 import { ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
+import { bruecke } from "./bruecke"
 
 export interface Steuerung {
   lies: () => StandConfig
@@ -369,6 +370,45 @@ export function registriereStandWerkzeuge(s: Steuerung) {
         })
         s.melde(`KI hat ${fertig.length === 1 ? "ein Motiv" : `${fertig.length} Motive`} gemalt`)
         return { ok: true, bildstil: stil, waende: fertig }
+      },
+    },
+    {
+      name: "blick_wechseln",
+      description:
+        "Wechselt den Blick auf den Stand: ueberblick (von schräg oben, Möbel verschiebbar), augenhoehe (steht auf 1,65 m im Gang vor dem Stand, der Nutzer kann sich mit der Maus umsehen) oder vorbeigehen (läuft als Besucher den Gang entlang und schaut dabei auf den Stand).",
+      inputSchema: {
+        type: "object",
+        properties: { blick: { type: "string", enum: ["ueberblick", "augenhoehe", "vorbeigehen"] } },
+        required: ["blick"],
+      },
+      execute: async (i) => {
+        const b = String(i.blick)
+        if (!["ueberblick", "augenhoehe", "vorbeigehen"].includes(b)) return { ok: false, fehler: "blick muss ueberblick, augenhoehe oder vorbeigehen sein." }
+        if (!bruecke.blick) return { ok: false, fehler: "Die 3D-Ansicht ist gerade nicht geladen." }
+        bruecke.blick(b as "ueberblick")
+        window.scrollTo({ top: 0, behavior: "smooth" })
+        s.melde(b === "ueberblick" ? "KI zeigt den Überblick" : b === "augenhoehe" ? "KI zeigt den Stand auf Augenhöhe" : "KI geht am Stand vorbei")
+        return { ok: true, blick: b }
+      },
+    },
+    {
+      name: "angebot_formular_ausfuellen",
+      description:
+        "Füllt das Formular „Dein Angebot“ aus: Name, E-Mail und Messe mit Termin. Die Seite scrollt zum Formular. Abgeschickt wird nicht: Das macht der Mensch selbst mit „Angebot anfordern“, nachdem er die Angaben geprüft hat. Nur Angaben eintragen, die der Nutzer dir selbst gegeben hat.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Vor- und Nachname" },
+          email: { type: "string", description: "E-Mail-Adresse für das Angebot" },
+          messe: { type: "string", description: "Messe und Termin, z. B. Digital Bash, Dezember 2026" },
+        },
+      },
+      execute: async (i) => {
+        if (!bruecke.formular) return { ok: false, fehler: "Das Formular ist gerade nicht geladen." }
+        if (typeof i.email === "string" && i.email && !/^\S+@\S+\.\S+$/.test(i.email)) return { ok: false, fehler: "Das ist keine gültige E-Mail-Adresse." }
+        bruecke.formular({ name: i.name as string, email: i.email as string, messe: i.messe as string })
+        s.melde("KI hat das Angebotsformular ausgefüllt")
+        return { ok: true, hinweis: "Ausgefüllt, nicht abgeschickt. Bitte den Nutzer, die Angaben zu prüfen und auf „Angebot anfordern“ zu klicken." }
       },
     },
     {

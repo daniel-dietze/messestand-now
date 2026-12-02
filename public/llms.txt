@@ -15,6 +15,8 @@
 - `moebel_automatisch`: Von Hand gesetzte Positionen aufheben.
 - `marke_uebergeben`: Name, Farben, Paletten, Google-Schrift, Logo, Bildsprache und fertige Wandmotive übergeben, z. B. von einem Branding-Agenten.
 - `motive_erzeugen`: Lässt neue Wandmotive malen. `bildstil` marke, abstrakt, illustration oder foto; `marke` nutzt die Bildsprache der übernommenen Website. Optional `thema` und `waende`. Dauert 30 bis 60 Sekunden, kostet pro Wand ein paar Cent.
+- `blick_wechseln`: Blick auf den Stand: `ueberblick`, `augenhoehe` (1,65 m im Gang, Umsehen mit der Maus) oder `vorbeigehen` (Besucher läuft am Stand vorbei).
+- `angebot_formular_ausfuellen`: Trägt Name, E-Mail und Messe ins Angebotsformular ein. Abschicken macht der Mensch selbst.
 - `objekt_hinzufuegen`: Eigenes 3D-Objekt als GLB (https mit CORS oder data:-URL, bis 25 MB) oder aus einfachen Formen; optional `vitrine: true` für eine Glasvitrine nach Maß.
 - `objekt_entfernen`: Eigenes Objekt entfernen.
 - Dazu kommen die Bedienelemente der Seite (Vercel UI SDK), z. B. Standtyp, Maße, Möbelanzahl, Motive erzeugen (mit Bestätigung durch den Menschen).

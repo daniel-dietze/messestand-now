@@ -15,6 +15,7 @@ import type { Blick, Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
 import { LEERE_MARKE, type MarkenInfo } from "./dienste"
 import { registriereStandWerkzeuge } from "./webmcp"
+import { bruecke } from "./bruecke"
 
 const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
 
@@ -240,6 +241,12 @@ function Hero({
   const reduce = useReducedMotion()
   const szene = VARIANTEN.find((v) => v.value === variante)!.szene
   const [blick, setBlick] = useState<Blick>("ueberblick")
+  useEffect(() => {
+    bruecke.blick = setBlick
+    return () => {
+      bruecke.blick = undefined
+    }
+  }, [])
   return (
     <section className="hero" data-ki={kiOffen || undefined} data-blick={blick} aria-label="Konfigurator">
       <KiSidebar offen={kiOffen} schliessen={() => setKiOffen(false)} />
@@ -321,6 +328,20 @@ function Angebot({ c }: { c: StandConfig }) {
   const [fehler, setFehler] = useState("")
   const p = preisrahmen(c)
   const typ = STANDTYPEN.find((s) => s.value === c.typ)!.label
+  // Die KI des Besuchers kann das Formular ausfüllen, abschicken bleibt beim Menschen
+  useEffect(() => {
+    bruecke.formular = (d) => {
+      if (typeof d.name === "string") setName(d.name.slice(0, 120))
+      if (typeof d.email === "string") setEmail(d.email.slice(0, 160))
+      if (typeof d.messe === "string") setMesse(d.messe.slice(0, 160))
+      setStatus("offen")
+      setFehler("")
+      document.getElementById("angebot")?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
+    return () => {
+      bruecke.formular = undefined
+    }
+  }, [])
 
   async function absenden() {
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email)) {
