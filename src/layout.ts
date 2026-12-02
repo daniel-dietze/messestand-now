@@ -338,9 +338,11 @@ export function plane(c: StandConfig): Layout {
   const gbY = Math.min(h - 0.95, 1.6)
   const versatz = c.kabine && !insel ? Math.min(0.2, 1.75 / b / 2) : 0
   if (c.grossbild !== "keins") {
-    if (ort === "rueckwand") gb = { ort, pos: [versatz * b, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] } // wird in Schritt 9 feinjustiert
-    if (ort === "rueckwand" && manuell.grossbild) gb = { ort, pos: [manuell.grossbild.x, manuell.grossbild.z, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
-    else if (ort === "seitenwand")
+    if (ort === "rueckwand") {
+      // wird in Schritt 9 feinjustiert; eine Position von Hand gilt schon für die Sitzreihen
+      const m = manuell.grossbild
+      gb = { ort, pos: m ? [m.x, m.z, rueckZ + 0.04] : [versatz * b, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
+    } else if (ort === "seitenwand")
       gb = w.links
         ? { ort, pos: [-b / 2 + WAND + 0.04, gbY, 0], rot: Math.PI / 2, normal: [1, 0, 0] }
         : { ort, pos: [b / 2 - WAND - 0.04, gbY, 0], rot: -Math.PI / 2, normal: [-1, 0, 0] }

@@ -427,22 +427,53 @@ function Stele({ h, vorne, hinten }: { h: number; vorne: THREE.Texture | null; h
 }
 
 /** Lichtkegel vom Beamer zur Projektionsfläche */
-function Lichtkegel({ von, nach, breite }: { von: V3; nach: V3; breite: number }) {
-  const ref = useRef<THREE.Mesh>(null!)
-  const a = new THREE.Vector3(...von)
-  const b = new THREE.Vector3(...nach)
-  const len = a.distanceTo(b)
-  useLayoutEffect(() => {
-    const m = ref.current
-    m.position.copy(a).add(b).multiplyScalar(0.5)
-    m.lookAt(b)
-    m.rotateX(Math.PI / 2)
-  })
+/** Lichtpyramide vom Beamer zu den vier Ecken der Projektionsfläche */
+function Lichtkegel({ von, mitte, rot, w, h }: { von: V3; mitte: V3; rot: number; w: number; h: number }) {
+  const geo = useMemo(() => {
+    const rx = Math.cos(rot)
+    const rz = -Math.sin(rot)
+    const ecke = (sx: number, sy: number) => [mitte[0] + rx * sx * w / 2, mitte[1] + sy * h / 2, mitte[2] + rz * sx * w / 2]
+    const e = [ecke(-1, -1), ecke(1, -1), ecke(1, 1), ecke(-1, 1)]
+    const pos: number[] = []
+    for (let i = 0; i < 4; i++) pos.push(...von, ...e[i], ...e[(i + 1) % 4])
+    const g = new THREE.BufferGeometry()
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3))
+    g.computeVertexNormals()
+    return g
+  }, [von[0], von[1], von[2], mitte[0], mitte[1], mitte[2], rot, w, h]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => geo.dispose(), [geo])
   return (
-    <mesh ref={ref}>
-      <cylinderGeometry args={[0.04, breite * 0.62, len, 4, 1, true]} />
-      <meshBasicMaterial color="#FFF3D1" transparent opacity={0.07} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+    <mesh geometry={geo}>
+      <meshBasicMaterial color="#FFF3D1" transparent opacity={0.06} depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
     </mesh>
+  )
+}
+
+/** Beamer an der Traverse, Objektiv zeigt auf die Fläche */
+function Beamer({ pos, ziel, traverseY }: { pos: V3; ziel: V3; traverseY: number }) {
+  const gier = Math.atan2(ziel[0] - pos[0], ziel[2] - pos[2])
+  const neig = -Math.atan2(ziel[1] - pos[1], Math.hypot(ziel[0] - pos[0], ziel[2] - pos[2]))
+  return (
+    <group>
+      <mesh position={[pos[0], (pos[1] + traverseY) / 2, pos[2]]}>
+        <cylinderGeometry args={[0.015, 0.015, traverseY - pos[1], 8]} />
+        <meshStandardMaterial color="#1b1e23" />
+      </mesh>
+      <group position={pos} rotation={[neig, gier, 0, "YXZ"]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.34, 0.14, 0.38]} />
+          <meshStandardMaterial color="#E9EBEE" roughness={0.5} />
+        </mesh>
+        <mesh position={[0.07, 0, 0.2]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.045, 0.05, 0.04, 20]} />
+          <meshStandardMaterial color="#1b1e23" roughness={0.3} metalness={0.4} />
+        </mesh>
+        <mesh position={[0.07, 0, 0.222]}>
+          <circleGeometry args={[0.035, 20]} />
+          <meshBasicMaterial color="#FFF3D1" toneMapped={false} />
+        </mesh>
+      </group>
+    </group>
   )
 }
 
@@ -995,10 +1026,12 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
   const gb: { pos: V3; rot: number; normal: V3 } = l.gb ?? { pos: [0, 1.6, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
 
   const traversY = h + 0.45
+  const beamerAbstand = Math.min(3.2, gb.normal[0] !== 0 ? b * 0.55 : t * 0.7)
+  const innenT = 0.3
   const beamerPos: V3 = [
-    gb.pos[0] + gb.normal[0] * Math.min(3.2, b * 0.55),
+    Math.max(-b / 2 + innenT, Math.min(b / 2 - innenT, gb.pos[0] + gb.normal[0] * beamerAbstand)),
     traversY - 0.3,
-    gb.pos[2] + gb.normal[2] * Math.min(3.2, t * 0.7),
+    Math.max(-t / 2 + innenT, Math.min(t / 2 - innenT, gb.pos[2] + gb.normal[2] * beamerAbstand)),
   ]
 
   // Spots als Kranz an der Traverse
@@ -1061,15 +1094,8 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
       )}
       {c.grossbild === "beamer" && l.gb && (
         <group>
-          <mesh position={beamerPos} castShadow>
-            <boxGeometry args={[0.38, 0.15, 0.32]} />
-            <meshStandardMaterial color="#E9EBEE" roughness={0.5} />
-          </mesh>
-          <mesh position={[beamerPos[0], (beamerPos[1] + traversY) / 2, beamerPos[2]]}>
-            <cylinderGeometry args={[0.015, 0.015, traversY - beamerPos[1], 8]} />
-            <meshStandardMaterial color="#1b1e23" />
-          </mesh>
-          <Lichtkegel von={beamerPos} nach={[gb.pos[0], gb.pos[1], gb.pos[2]]} breite={gbW} />
+          <Beamer pos={beamerPos} ziel={gb.pos} traverseY={traversY} />
+          <Lichtkegel von={[beamerPos[0], beamerPos[1], beamerPos[2]]} mitte={gb.pos} rot={gb.rot} w={gbW * 1.05} h={gbH * 1.05} />
         </group>
       )}
 
