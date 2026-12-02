@@ -13,6 +13,7 @@
     "@fontsource-variable/archivo": "^5.3.0",
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
+    "@mcp-b/global": "^6.2.0",
     "@radix-ui/react-slider": "^1.6.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

@@ -4,7 +4,7 @@
  * Grundriss lesen, Möbel verschieben, Marke übergeben, eigene 3D-Objekte hinzufügen.
  */
 import { istHex, type EigenesObjekt, type StandConfig } from "./config"
-import type { MarkenInfo } from "./dienste"
+import { ladeGoogleSchrift, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 
 export interface Steuerung {
@@ -182,7 +182,6 @@ export function registriereStandWerkzeuge(s: Steuerung) {
           }
         }
         if (typeof i.schrift_google === "string" && i.schrift_google.trim()) {
-          const { ladeGoogleSchrift } = await import("./dienste")
           const f = await ladeGoogleSchrift(i.schrift_google.trim())
           if (f) {
             neu.schrift = f
@@ -293,11 +292,14 @@ export function registriereStandWerkzeuge(s: Steuerung) {
         ...w,
         annotations: { untrustedContentHint: false, ...w.annotations },
         execute: async (input) => {
+          let r: unknown
           try {
-            return await ausfuehren(input ?? {})
+            r = await ausfuehren(input ?? {})
           } catch (e) {
-            return { ok: false, fehler: (e as Error).message }
+            r = { ok: false, fehler: (e as Error).message }
           }
+          // MCP-Antwort: Text für jeden Client, strukturiert für die, die es können
+          return { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r as Record<string, unknown> }
         },
       },
       { signal: ctl.signal },

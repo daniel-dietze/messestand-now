@@ -1,0 +1,23 @@
+# messestand.now
+
+> 3D-Messestand-Konfigurator. KI-Agenten können den Stand über WebMCP planen: Grundriss lesen, Möbel und Displays verschieben, eine Marke übergeben und eigene 3D-Objekte (z. B. Produkte, Geräte, Autos) aufstellen.
+
+## So verbinden sich Agenten
+
+- Die Seite registriert ihre Werkzeuge mit `document.modelContext.registerTool` (W3C WebMCP).
+- Chrome mit WebMCP nutzt die native Schnittstelle. Alle anderen Browser bekommen den Polyfill `@mcp-b/global`, der die Werkzeuge zusätzlich über die MCP-B-Brücke für MCP-Clients bereitstellt (z. B. mit der MCP-B-Browsererweiterung).
+- Die Seite muss in einem Browser-Tab geöffnet sein; der Stand lebt im Tab.
+
+## Werkzeuge
+
+- `stand_grundriss`: Maße, offene Seiten, Möbel und Wanddisplays mit Position, Drehung und Größe, was keinen Platz findet. Zuerst aufrufen.
+- `moebel_verschieben`: Möbel (`x`, `z`, `drehung_grad`) oder Wanddisplays (`x`, `hoehe_mitte_m`) verschieben. Der Planer prüft Kollisionen und Laufwege.
+- `moebel_automatisch`: Von Hand gesetzte Positionen aufheben.
+- `marke_uebergeben`: Name, Farben, Paletten, Google-Schrift, Logo, Bildsprache und fertige Wandmotive übergeben, z. B. von einem Branding-Agenten.
+- `objekt_hinzufuegen`: Eigenes 3D-Objekt als GLB (https mit CORS oder data:-URL, bis 25 MB) oder aus einfachen Formen; optional `vitrine: true` für eine Glasvitrine nach Maß.
+- `objekt_entfernen`: Eigenes Objekt entfernen.
+- Dazu kommen die Bedienelemente der Seite (Vercel UI SDK), z. B. Standtyp, Maße, Möbelanzahl, Motive erzeugen (mit Bestätigung durch den Menschen).
+
+## Koordinaten
+
+Mitte der Standfläche ist x = 0, z = 0. +x ist rechts, +z ist vorn zum Gang, Meter. `drehung_grad` 0 heißt: Vorderseite zeigt nach vorn.
