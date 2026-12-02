@@ -231,7 +231,7 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
         if (pal) fertig.push(`${pal.length} Paletten`)
         if (typeof i.bildsprache === "string") fertig.push("Bildsprache")
         s.melde(`KI hat die Marke übergeben: ${fertig.join(", ")}`)
-        return { ok: true, uebernommen: fertig, hinweis: "Motive im Markenstil erzeugt der Knopf ‚Motive erzeugen‘ (act, braucht Bestätigung)." }
+        return { ok: true, uebernommen: fertig, hinweis: "Motive im Markenstil malt motive_erzeugen mit bildstil marke." }
       },
     },
     {

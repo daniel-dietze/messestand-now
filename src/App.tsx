@@ -13,9 +13,11 @@ import { AFA_JAHRE, euro, finanzierung, positionen, preisrahmen } from "./pricin
 import { abonniereProtokoll, agent, type Eintrag } from "./agent"
 import type { Blick, Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
-import { LEERE_MARKE, type MarkenInfo } from "./dienste"
+import { LEERE_MARKE, ladeGoogleSchrift, type MarkenInfo } from "./dienste"
 import { registriereStandWerkzeuge } from "./webmcp"
 import { bruecke } from "./bruecke"
+import { ladeStand, loescheStand, speichereStand } from "./speicher"
+import { registriereSchrift } from "./grafik"
 
 const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
 
@@ -229,6 +231,7 @@ function Hero({
   setKiOffen,
   variante,
   setVariante,
+  neu,
 }: {
   c: StandConfig
   set: <K extends keyof StandConfig>(k: K, v: StandConfig[K]) => void
@@ -241,6 +244,7 @@ function Hero({
   setKiOffen: (v: boolean) => void
   variante: Variante
   setVariante: (v: Variante) => void
+  neu: () => void
 }) {
   const reduce = useReducedMotion()
   const szene = VARIANTEN.find((v) => v.value === variante)!.szene
@@ -316,7 +320,7 @@ function Hero({
       </div>
       <aside className="panel" aria-label="Stand zusammenstellen">
         <div className="panel-scroll">
-          <Configurator c={c} set={set} marke={marke} setMarke={setMarke} />
+          <Configurator c={c} set={set} marke={marke} setMarke={setMarke} neu={neu} />
         </div>
         <PreisBox c={c} />
       </aside>
@@ -553,6 +557,41 @@ export function App() {
     }),
     [melde],
   )
+  // Stand im Browser speichern und beim Laden zurückholen
+  const [geladen, setGeladen] = useState(false)
+  useEffect(() => {
+    let ab = false
+    ladeStand().then(async (s) => {
+      if (ab) return
+      if (s) {
+        const neuC = { ...START, ...s.c }
+        try {
+          if (neuC.schrift && neuC.schriftDatei) await registriereSchrift(neuC.schrift, neuC.schriftDatei)
+          else if (neuC.schrift && neuC.schriftName?.endsWith("(Google Fonts)")) await ladeGoogleSchrift(neuC.schrift)
+        } catch {
+          /* Schrift fehlt, dann Standardschrift */
+        }
+        if (ab) return
+        setC(neuC)
+        setMarke({ ...LEERE_MARKE, ...s.marke })
+        if (JSON.stringify(neuC) !== JSON.stringify(START)) melde("Dein Stand von zuletzt ist wieder da. Neu anfangen kannst du unten im Konfigurator.")
+      }
+      setGeladen(true)
+    })
+    return () => {
+      ab = true
+    }
+  }, [melde])
+  useEffect(() => {
+    if (geladen) speichereStand(c, marke)
+  }, [c, marke, geladen])
+  const neu = useCallback(() => {
+    loescheStand()
+    setC(START)
+    setMarke(LEERE_MARKE)
+    melde("Stand gelöscht. Du fängst neu an.")
+  }, [melde])
+
   // Zusätzliche WebMCP-Werkzeuge für die KI des Besuchers
   useEffect(
     () =>
@@ -580,7 +619,7 @@ export function App() {
     <>
       <Kopf kiOffen={kiOffen} toggleKi={() => setKiOffen((o) => !o)} />
       <main>
-        <Hero c={c} set={set} l={l} v={verschieben} meldung={meldung} marke={marke} setMarke={setMarke} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} />
+        <Hero c={c} set={set} l={l} v={verschieben} meldung={meldung} marke={marke} setMarke={setMarke} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} neu={neu} />
         <Angebot c={c} />
         <Ablauf />
         <Fragen />

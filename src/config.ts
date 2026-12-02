@@ -65,6 +65,8 @@ export interface StandConfig {
   logo: string | null
   schrift: string | null
   schriftName: string | null
+  /** Hochgeladene Schriftdatei als data:-URL, damit sie nach dem Neuladen wieder da ist */
+  schriftDatei?: string | null
   motivRueck: string | null
   motivLinks: string | null
   motivRechts: string | null

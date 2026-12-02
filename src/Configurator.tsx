@@ -419,7 +419,8 @@ function MotivStudio({ c, set, marke }: { c: StandConfig; set: Set; marke: Marke
 
 const bild = (url: string | null, alt: string) => (url ? <img src={url} alt={alt} /> : null)
 
-export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set: Set; marke: MarkenInfo; setMarke: (m: MarkenInfo) => void }) {
+export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig; set: Set; marke: MarkenInfo; setMarke: (m: MarkenInfo) => void; neu: () => void }) {
+  const [fragt, setFragt] = useState(false)
   const alle = [...marke.paletten.map((p, i) => ({ ...p, id: `m${i}` })), ...PALETTEN.map((p, i) => ({ ...p, id: `s${i}` }))]
   const palette = alle.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.id ?? ""
 
@@ -487,9 +488,10 @@ export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set:
           }
           onDatei={async (f) => {
             try {
-              const name = await ladeSchrift(f)
+              const { name, daten } = await ladeSchrift(f)
               set("schrift", name)
               set("schriftName", f.name)
+              set("schriftDatei", daten.length < 3_000_000 ? daten : null)
             } catch {
               set("schrift", null)
             }
@@ -497,6 +499,7 @@ export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set:
           onEntfernen={() => {
             set("schrift", null)
             set("schriftName", null)
+            set("schriftDatei", null)
           }}
         />
       </Gruppe>
@@ -549,6 +552,31 @@ export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set:
           <p className="feld-hint">{BOEDEN.find((b) => b.value === c.boden)?.label}</p>
         </Field>
       </Gruppe>
+      <div className="neu-anfangen">
+        <p className="feld-hint">Dein Stand bleibt in diesem Browser gespeichert, auch nach dem Neuladen.</p>
+        {fragt ? (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stand löschen bestätigen">
+            <span className="text-sm">Stand, Marke und Motive löschen?</span>
+            <button
+              type="button"
+              className="knopf-klein knopf-gefahr"
+              onClick={() => {
+                setFragt(false)
+                neu()
+              }}
+            >
+              Löschen
+            </button>
+            <button type="button" className="knopf-klein" onClick={() => setFragt(false)}>
+              Abbrechen
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="knopf-klein" onClick={() => setFragt(true)}>
+            Neu anfangen
+          </button>
+        )}
+      </div>
     </div>
   )
 }
