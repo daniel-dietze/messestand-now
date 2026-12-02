@@ -56,7 +56,20 @@ export interface Seite {
   id: "vorn" | "links" | "rechts" | "hinten"
 }
 
+/** An der Rück- oder Turmwand montiert: Großbild und Screens. y ist die Mitte über dem Boden. */
+export interface WandTeil {
+  id: string
+  name: string
+  art: "grossbild" | "screen"
+  x: number
+  y: number
+  b: number
+  h: number
+  manuell?: boolean
+}
+
 export interface Layout {
+  wand: WandTeil[]
   teile: Teil[]
   versteckt: { id: string; name: string; grund: string }[]
   konflikte: { id: string; name: string }[]
@@ -215,13 +228,20 @@ export function plane(c: StandConfig): Layout {
     return false
   }
 
-  /** Passt das Teil hier hin, ohne etwas zu verdecken oder Wege abzuschneiden? */
-  function passt(p: Teil) {
+  /** Schneller Test: innerhalb der Fläche und ohne Überschneidung */
+  function frei(p: Teil) {
     const r = rechteck(p)
     if (r.x0 < innen.x0 || r.x1 > innen.x1 || r.z0 < innen.z0 || r.z1 > innen.z1) return false
     for (const f of feste) if (schneidet(r, f)) return false
-    for (const q of teile) if (schneidet(rechteck(p, p.rand / 2), rechteck(q, q.rand / 2))) return false
-    for (const [id, rr] of reserviert) if (id !== p.id && schneidet(rechteck(p, p.rand / 2), rr)) return false
+    const mitRand = rechteck(p, p.rand / 2)
+    for (const q of teile) if (schneidet(mitRand, rechteck(q, q.rand / 2))) return false
+    for (const [id, rr] of reserviert) if (id !== p.id && schneidet(mitRand, rr)) return false
+    return true
+  }
+
+  /** Passt das Teil hier hin, ohne etwas zu verdecken oder Wege abzuschneiden? */
+  function passt(p: Teil) {
+    if (!frei(p)) return false
     const neu = [...teile, p]
     const besucht = erreichbar(neu)
     for (const q of neu) if (!zugangOk(q, besucht)) return false
@@ -266,9 +286,8 @@ export function plane(c: StandConfig): Layout {
     let geprueft = 0
     for (const k of kandidaten) {
       const p = { ...basis, x: k.x, z: k.z, rot: k.rot }
-      const r = rechteck(p)
-      if (r.x0 < innen.x0 || r.x1 > innen.x1 || r.z0 < innen.z0 || r.z1 > innen.z1) continue
-      if (++geprueft > 700) break
+      if (!frei(p)) continue
+      if (++geprueft > 260) break
       if (passt(p)) {
         teile.push(p)
         return p
@@ -281,7 +300,7 @@ export function plane(c: StandConfig): Layout {
     const art = id.split("-")[0] as Art
     if (art in GROESSE) return GROESSE[art as keyof typeof GROESSE]
     const o = objekte.find((x) => x.id === id)
-    return o ? { b: o.b, t: o.t, rand: 0.1 } : null
+    return o ? { b: o.b + (o.vitrine ? 0.16 : 0), t: o.t + (o.vitrine ? 0.16 : 0), rand: 0.1 } : null
   }
   for (const [id, m] of Object.entries(manuell)) {
     const g = groesseVon(id)
@@ -319,7 +338,8 @@ export function plane(c: StandConfig): Layout {
   const gbY = Math.min(h - 0.95, 1.6)
   const versatz = c.kabine && !insel ? Math.min(0.2, 1.75 / b / 2) : 0
   if (c.grossbild !== "keins") {
-    if (ort === "rueckwand") gb = { ort, pos: [versatz * b, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
+    if (ort === "rueckwand") gb = { ort, pos: [versatz * b, gbY, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] } // wird in Schritt 9 feinjustiert
+    if (ort === "rueckwand" && manuell.grossbild) gb = { ort, pos: [manuell.grossbild.x, manuell.grossbild.z, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
     else if (ort === "seitenwand")
       gb = w.links
         ? { ort, pos: [-b / 2 + WAND + 0.04, gbY, 0], rot: Math.PI / 2, normal: [1, 0, 0] }
@@ -368,15 +388,23 @@ export function plane(c: StandConfig): Layout {
     const breiteMax = Math.abs(blick[0]) > 0.5 ? t : b
     for (let proReihe = Math.max(2, Math.min(5, Math.floor(breiteMax / 0.75) - 2)); proReihe >= 2; proReihe--) {
       const reihen = Math.ceil(nS / proReihe)
-      const breite = Math.max(nS ? proReihe * 0.62 : 0, nB ? 1.7 : 0) + 0.2
-      const tiefe = reihen * 0.85 + nB * 0.85
+      // Bänke nebeneinander, etwa so breit wie die Stuhlreihen
+      const stuhlBreite = nS ? Math.min(proReihe, nS) * 0.62 : 3.6
+      const bankProReihe = nB ? Math.max(1, Math.min(nB, Math.round(stuhlBreite / 1.8) || 1, Math.floor((breiteMax - 1.2) / 1.8))) : 0
+      const bankReihen = nB ? Math.ceil(nB / bankProReihe) : 0
+      const breite = Math.max(nS ? proReihe * 0.62 : 0, bankProReihe * 1.8) + 0.2
+      const tiefe = reihen * 0.85 + bankReihen * 0.85
       const sitze: NonNullable<Teil["sitze"]> = []
       for (let i = 0; i < nS; i++) {
         const reihe = Math.floor(i / proReihe)
         const n = Math.min(proReihe, nS - reihe * proReihe)
         sitze.push({ x: ((i % proReihe) - (n - 1) / 2) * 0.62, z: -tiefe / 2 + 0.42 + reihe * 0.85, art: "stuhl" })
       }
-      for (let i = 0; i < nB; i++) sitze.push({ x: 0, z: -tiefe / 2 + 0.42 + (reihen + i) * 0.85, art: "bank" })
+      for (let i = 0; i < nB; i++) {
+        const reihe = Math.floor(i / bankProReihe)
+        const n = Math.min(bankProReihe, nB - reihe * bankProReihe)
+        sitze.push({ x: ((i % bankProReihe) - (n - 1) / 2) * 1.8, z: -tiefe / 2 + 0.42 + (reihen + reihe) * 0.85, art: "bank" })
+      }
       const basis: Omit<Teil, "x" | "z" | "rot"> = {
         id: "vortrag",
         art: "vortrag",
@@ -467,7 +495,8 @@ export function plane(c: StandConfig): Layout {
 
   /* ---------- 7. Eigene Objekte der KI ---------- */
   for (const o of objekte) {
-    const basis: Omit<Teil, "x" | "z" | "rot"> = { id: o.id, art: "objekt", name: o.name, b: o.b, t: o.t, rand: 0.1 }
+    const zu = o.vitrine ? 0.16 : 0
+    const basis: Omit<Teil, "x" | "z" | "rot"> = { id: o.id, art: "objekt", name: o.name, b: o.b + zu, t: o.t + zu, rand: 0.1, zugang: [[0, (o.t + zu) / 2 + 0.6], [0, -(o.t + zu) / 2 - 0.6], [(o.b + zu) / 2 + 0.6, 0], [-(o.b + zu) / 2 - 0.6, 0]] }
     if (!stelle(basis, [{ x: 0, z: 0, rot: 0 }])) verstecke(o.id, o.name)
   }
 
@@ -486,14 +515,65 @@ export function plane(c: StandConfig): Layout {
     for (let i = 0; i < (b >= 5 ? 2 : 1); i++) stelle(teil("pflanze", `pflanze-${i}`, `Pflanze ${i + 1}`), [ecken[i], ...ecken], false)
   }
 
-  return { teile, versteckt, konflikte, gb, offen, turmB, rueckB, rueckZ }
+  /* ---------- 9. Wand: Großbild und Screens an der Rückwand ---------- */
+  const wand: WandTeil[] = []
+  const wandDa = w.hinten || insel
+  if (wandDa) {
+    const rand = 0.1
+    const x0 = -rueckB / 2 + rand
+    const x1 = rueckB / 2 - rand
+    const hoehe = insel ? h + 0.3 : h
+    const frei = (p: WandTeil) =>
+      p.x - p.b / 2 >= x0 &&
+      p.x + p.b / 2 <= x1 &&
+      p.y - p.h / 2 >= 0.5 &&
+      p.y + p.h / 2 <= hoehe - 0.15 &&
+      wand.every((q) => Math.abs(p.x - q.x) >= (p.b + q.b) / 2 + 0.1 || Math.abs(p.y - q.y) >= (p.h + q.h) / 2 + 0.1)
+    const setze = (p: WandTeil, auto: { x: number; y: number }[]) => {
+      const m = manuell[p.id]
+      if (m) {
+        const q = { ...p, x: m.x, y: m.z, manuell: true }
+        if (frei(q)) return wand.push(q), true
+        konflikte.push({ id: p.id, name: p.name })
+      }
+      for (const a of auto) {
+        const q = { ...p, ...a }
+        if (frei(q)) return wand.push(q), true
+      }
+      // Entlang der Wand suchen
+      for (let d = 0; d <= rueckB; d += 0.1)
+        for (const s2 of [1, -1]) {
+          const q = { ...p, x: (auto[0]?.x ?? 0) + s2 * d, y: auto[0]?.y ?? 1.6 }
+          if (frei(q)) return wand.push(q), true
+        }
+      return false
+    }
+    if (c.grossbild !== "keins" && ort === "rueckwand" && !insel) {
+      const g: WandTeil = { id: "grossbild", name: c.grossbild === "beamer" ? "Projektionsfläche" : "Display 100″", art: "grossbild", x: 0, y: gbY, b: 2.21, h: 1.25 }
+      if (setze(g, [{ x: versatz * b, y: gbY }])) {
+        const q = wand[wand.length - 1]
+        gb = { ort, pos: [q.x, q.y, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
+      } else gb = null
+    }
+    const screenY = Math.min(h - 1.1, 1.55)
+    const mitte = gb && gb.ort === "rueckwand" ? gb.pos[0] : 0
+    for (let i = 0; i < c.screens; i++) {
+      const seite = i % 2 === 0 ? 1 : -1
+      const stufe = Math.floor(i / 2)
+      const x = gb && gb.ort === "rueckwand" ? mitte + seite * (2.21 / 2 + 0.85 + stufe * 1.4) : (i - (c.screens - 1) / 2) * 1.45
+      if (!setze({ id: `screen-${i}`, name: `Screen ${i + 1}`, art: "screen", x, y: screenY, b: 1.21, h: 0.68 }, [{ x, y: screenY }]))
+        verstecke(`screen-${i}`, `Screen ${i + 1}`, "An der Wand ist kein Platz mehr")
+    }
+  }
+
+  return { wand, teile, versteckt, konflikte, gb, offen, turmB, rueckB, rueckZ }
 }
 
 /** Prüft eine gewünschte Position, ohne den Stand zu ändern */
 export function pruefeVerschiebung(c: StandConfig, id: string, x: number, z: number, rot: number) {
   const neu = { ...c, verschoben: { ...(c.verschoben ?? {}), [id]: { x, z, rot } } }
   const l = plane(neu)
-  const t = l.teile.find((p) => p.id === id)
+  const t = l.teile.find((p) => p.id === id) ?? l.wand.find((p) => p.id === id)
   const ok = !!t && t.manuell === true && !l.konflikte.some((k) => k.id === id)
   return { ok, layout: l, teil: t ?? null }
 }

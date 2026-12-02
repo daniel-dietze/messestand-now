@@ -1,10 +1,10 @@
-import { Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Component, Suspense, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, Environment, Grid, Lightformer, OrbitControls, RoundedBox, SpotLight, useGLTF } from "@react-three/drei"
 import * as THREE from "three"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import { type EigenesObjekt, type StandConfig, bodenHex, waende } from "./config"
-import { STELE_B, WAND, grossbildOrt, type Layout, type Teil } from "./layout"
+import { STELE_B, WAND, grossbildOrt, type Layout, type Teil, type WandTeil } from "./layout"
 import { useGrafik } from "./grafik"
 
 const ALU = "#C9CED3"
@@ -667,15 +667,52 @@ function GlbModell({ url, b, t, h }: { url: string; b: number; t: number; h: num
   return <primitive object={kopie} />
 }
 
+/** Fängt kaputte Modelle ab, damit die Szene weiterläuft */
+class ModellGrenze extends Component<{ ersatz: ReactNode; children: ReactNode }, { fehler: boolean }> {
+  state = { fehler: false }
+  static getDerivedStateFromError() {
+    return { fehler: true }
+  }
+  render() {
+    return this.state.fehler ? this.props.ersatz : this.props.children
+  }
+}
+
 /** 3D-Objekt, das die KI des Nutzers übergeben hat: GLB oder einfache Formen */
 function ObjektModell({ o }: { o: EigenesObjekt | undefined }) {
   if (!o) return null
-  if (o.glb)
+  const sockel = o.sockel ?? (o.vitrine ? 0.4 : 0)
+  const inhalt = <ObjektInhalt o={o} />
+  if (o.vitrine) return <VitrineNachMass b={o.b} t={o.t} h={o.h} sockel={sockel}>{inhalt}</VitrineNachMass>
+  if (sockel > 0)
     return (
-      <Suspense fallback={<mesh position={[0, o.h / 2, 0]}><boxGeometry args={[o.b, o.h, o.t]} /><meshStandardMaterial color="#9aa3ad" wireframe /></mesh>}>
-        <GlbModell url={o.glb} b={o.b} t={o.t} h={o.h} />
-      </Suspense>
+      <group>
+        <mesh position={[0, sockel / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[o.b + 0.1, sockel, o.t + 0.1]} />
+          <meshStandardMaterial color="#F1F2F4" roughness={0.6} />
+        </mesh>
+        <group position={[0, sockel, 0]}>{inhalt}</group>
+      </group>
     )
+  return inhalt
+}
+
+function ObjektInhalt({ o }: { o: EigenesObjekt }) {
+  if (o.glb) {
+    const platzhalter = (
+      <mesh position={[0, o.h / 2, 0]}>
+        <boxGeometry args={[o.b, o.h, o.t]} />
+        <meshStandardMaterial color="#9aa3ad" wireframe />
+      </mesh>
+    )
+    return (
+      <ModellGrenze ersatz={platzhalter}>
+        <Suspense fallback={platzhalter}>
+          <GlbModell url={o.glb} b={o.b} t={o.t} h={o.h} />
+        </Suspense>
+      </ModellGrenze>
+    )
+  }
   return (
     <group>
       {(o.formen ?? []).map((f, i) => (
@@ -684,6 +721,61 @@ function ObjektModell({ o }: { o: EigenesObjekt | undefined }) {
           {f.form === "zylinder" && <cylinderGeometry args={[f.groesse[0] / 2, f.groesse[0] / 2, f.groesse[1], 32]} />}
           {f.form === "kugel" && <sphereGeometry args={[f.groesse[0] / 2, 32, 16]} />}
           <meshStandardMaterial color={f.farbe} roughness={0.6} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/** Display oder Projektionsfläche */
+function Grossflaeche({ art, w, h, tex }: { art: StandConfig["grossbild"]; w: number; h: number; tex: THREE.Texture | null }) {
+  if (art === "display") return <Bildschirm w={w} h={h} tex={tex} />
+  return (
+    <mesh position={[0, 0, 0.005]}>
+      <planeGeometry args={[w * 1.05, h * 1.05]} />
+      <meshBasicMaterial map={tex} color={tex ? "#ffffff" : "#d8dde2"} toneMapped={false} />
+    </mesh>
+  )
+}
+
+/** Glasvitrine nach Maß mit Sockel für eigene Objekte */
+function VitrineNachMass({ b, t, h, sockel, children }: { b: number; t: number; h: number; sockel: number; children: ReactNode }) {
+  const gb = b + 0.12
+  const gt = t + 0.12
+  const gh = h + 0.12
+  return (
+    <group>
+      <mesh position={[0, sockel / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[gb + 0.04, sockel, gt + 0.04]} />
+        <meshStandardMaterial color="#F1F2F4" roughness={0.6} />
+      </mesh>
+      <group position={[0, sockel, 0]}>{children}</group>
+      <mesh position={[0, sockel + gh / 2, 0]}>
+        <boxGeometry args={[gb, gh, gt]} />
+        <meshPhysicalMaterial color="#ffffff" transmission={0.92} roughness={0.05} thickness={0.02} transparent opacity={0.18} depthWrite={false} />
+      </mesh>
+      {/* Kanten aus Aluminium, damit das Glas als Körper lesbar ist */}
+      {[
+        [-gb / 2, -gt / 2],
+        [gb / 2, -gt / 2],
+        [-gb / 2, gt / 2],
+        [gb / 2, gt / 2],
+      ].map(([x, z], i) => (
+        <mesh key={i} position={[x, sockel + gh / 2, z]}>
+          <boxGeometry args={[0.025, gh, 0.025]} />
+          <meshStandardMaterial color="#C9CED4" metalness={0.6} roughness={0.35} />
+        </mesh>
+      ))}
+      {[-gt / 2, gt / 2].map((z, i) => (
+        <mesh key={`q${i}`} position={[0, sockel + gh, z]}>
+          <boxGeometry args={[gb, 0.025, 0.025]} />
+          <meshStandardMaterial color="#C9CED4" metalness={0.6} roughness={0.35} />
+        </mesh>
+      ))}
+      {[-gb / 2, gb / 2].map((x, i) => (
+        <mesh key={`l${i}`} position={[x, sockel + gh, 0]}>
+          <boxGeometry args={[0.025, 0.025, gt]} />
+          <meshStandardMaterial color="#C9CED4" metalness={0.6} roughness={0.35} />
         </mesh>
       ))}
     </group>
@@ -779,6 +871,79 @@ function Verschiebbar({ p, delay, children }: { p: Teil; delay: number; children
   )
 }
 
+/** Display oder Screen an der Wand: ziehen verschiebt entlang der Wand, auch in der Höhe */
+function WandVerschiebbar({ wt, z, delay, children }: { wt: WandTeil; z: number; delay: number; children: ReactNode }) {
+  const ctx = useContext(ZiehenCtx)
+  const [zug, setZug] = useState<{ x: number; y: number; ok: boolean } | null>(null)
+  const greif = useRef<{ dx: number; dy: number } | null>(null)
+  const zuletzt = useRef(0)
+  const lokal = (ray: THREE.Ray) => {
+    const st = ctx?.stand.current
+    if (!st) return null
+    const p0 = st.localToWorld(new THREE.Vector3(0, 0, z))
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(st.matrixWorld)
+    const ebene = new THREE.Plane().setFromNormalAndCoplanarPoint(n, p0)
+    const v = new THREE.Vector3()
+    if (!ray.intersectPlane(ebene, v)) return null
+    st.worldToLocal(v)
+    return { x: v.x, y: v.y }
+  }
+  const raster = (v: number) => Math.round(v * 20) / 20
+  return (
+    <group
+      onPointerDown={(e) => {
+        if (!ctx?.v) return
+        e.stopPropagation()
+        const v = lokal(e.ray)
+        if (!v) return
+        ;(e.target as Element).setPointerCapture?.(e.pointerId)
+        greif.current = { dx: v.x - wt.x, dy: v.y - wt.y }
+        ctx.orbit(false)
+        setZug({ x: wt.x, y: wt.y, ok: true })
+      }}
+      onPointerMove={(e) => {
+        if (!greif.current || !ctx?.v) return
+        e.stopPropagation()
+        const v = lokal(e.ray)
+        if (!v) return
+        const x = raster(v.x - greif.current.dx)
+        const y = raster(v.y - greif.current.dy)
+        let ok = zug?.ok ?? true
+        const jetzt = performance.now()
+        if (jetzt - zuletzt.current > 90) {
+          zuletzt.current = jetzt
+          ok = ctx.v.pruefe(wt.id, x, y, 0)
+        }
+        setZug({ x, y, ok })
+      }}
+      onPointerUp={(e) => {
+        if (!greif.current || !ctx?.v) return
+        e.stopPropagation()
+        greif.current = null
+        ctx.orbit(true)
+        if (zug && (Math.abs(zug.x - wt.x) > 0.02 || Math.abs(zug.y - wt.y) > 0.02)) ctx.v.setze(wt.id, zug.x, zug.y, 0)
+        setZug(null)
+      }}
+      onPointerOver={() => {
+        if (ctx?.v) document.body.style.cursor = "grab"
+      }}
+      onPointerOut={() => {
+        document.body.style.cursor = ""
+      }}
+    >
+      <Anim pos={zug ? [zug.x, zug.y, z] : [wt.x, wt.y, z]} delay={delay}>
+        {children}
+      </Anim>
+      {zug && (
+        <mesh position={[zug.x, zug.y, z - 0.01]}>
+          <planeGeometry args={[wt.b + 0.1, wt.h + 0.1]} />
+          <meshBasicMaterial color={zug.ok ? "#3DDC84" : "#FF4D4D"} transparent opacity={0.35} depthWrite={false} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
 /* ---------------------------------------------------------------- Stand */
 
 function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
@@ -828,7 +993,6 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
   const gbW = 2.21
   const gbH = 1.25
   const gb: { pos: V3; rot: number; normal: V3 } = l.gb ?? { pos: [0, 1.6, rueckZ + 0.04], rot: 0, normal: [0, 0, 1] }
-  const gbPos = gbOrt
 
   const traversY = h + 0.45
   const beamerPos: V3 = [
@@ -836,18 +1000,6 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
     traversY - 0.3,
     gb.pos[2] + gb.normal[2] * Math.min(3.2, t * 0.7),
   ]
-
-  // Screens 55 Zoll: neben dem Großbild an der Rückwand, sonst mittig
-  const screenY = Math.min(h - 1.1, 1.55)
-  const screens = Array.from({ length: 4 }, (_, i) => {
-    const belegt = c.grossbild !== "keins" && gbPos === "rueckwand"
-    const seite = i % 2 === 0 ? 1 : -1
-    const stufe = Math.floor(i / 2)
-    const x = belegt
-      ? seite * (gbW / 2 + 0.85 + stufe * 1.4)
-      : (i - (Math.max(c.screens, 1) - 1) / 2) * 1.45
-    return { x: x + versatz * b, show: i < c.screens && Math.abs(x) + 0.65 < rueckB / 2 }
-  })
 
   // Spots als Kranz an der Traverse
   const inset = 0.3
@@ -901,17 +1053,13 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
       <Block pos={[-b / 2 + WAND + 0.006, h / 2, WAND / 2]} size={[0.012, h, seitenT]} color="#ffffff" map={texLinks} roughness={0.9} show={w.links} delay={0.5} />
       <Block pos={[b / 2 - WAND - 0.006, h / 2, WAND / 2]} size={[0.012, h, seitenT]} color="#ffffff" map={texRechts} roughness={0.9} show={w.rechts} delay={0.5} />
 
-      {/* Großbild: Display oder Beamer */}
-      <Anim pos={gb.pos} rot={gb.rot} show={c.grossbild === "display"} delay={0.75}>
-        <Bildschirm w={gbW} h={gbH} tex={texScreen} />
-      </Anim>
-      <Anim pos={gb.pos} rot={gb.rot} show={c.grossbild === "beamer"} delay={0.75}>
-        <mesh position={[0, 0, 0.005]}>
-          <planeGeometry args={[gbW * 1.05, gbH * 1.05]} />
-          <meshBasicMaterial map={texScreen} color={texScreen ? "#ffffff" : "#d8dde2"} toneMapped={false} />
-        </mesh>
-      </Anim>
-      {c.grossbild === "beamer" && (
+      {/* Großbild an der Seitenwand: fest */}
+      {gbOrt === "seitenwand" && (
+        <Anim pos={gb.pos} rot={gb.rot} delay={0.75}>
+          <Grossflaeche art={c.grossbild} w={gbW} h={gbH} tex={texScreen} />
+        </Anim>
+      )}
+      {c.grossbild === "beamer" && l.gb && (
         <group>
           <mesh position={beamerPos} castShadow>
             <boxGeometry args={[0.38, 0.15, 0.32]} />
@@ -925,18 +1073,27 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
         </group>
       )}
 
-      {/* Screens 55 Zoll */}
-      {screens.map((s, i) => (
-        <Anim key={`s${i}`} pos={[s.x, screenY, rueckZ + 0.04]} show={s.show && (w.hinten || insel)} delay={0.8 + i * 0.06}>
-          <Bildschirm w={1.21} h={0.68} tex={texScreen} />
-        </Anim>
+      {/* An der Rückwand: Großbild und Screens, entlang der Wand verschiebbar */}
+      {l.wand.map((wt, i) => (
+        <WandVerschiebbar key={wt.id} wt={wt} z={rueckZ + 0.04} delay={0.75 + i * 0.06}>
+          {wt.art === "grossbild" ? <Grossflaeche art={c.grossbild} w={gbW} h={gbH} tex={texScreen} /> : <Bildschirm w={1.21} h={0.68} tex={texScreen} />}
+        </WandVerschiebbar>
       ))}
 
       {/* Alle Teile aus dem Grundriss */}
       {l.teile.map((p, i) => (
         <Verschiebbar key={p.id} p={p} delay={0.6 + i * 0.04}>
           {p.art === "kabine" && <Kabine h={h} />}
-          {p.art === "stele" && <Stele h={steleH} vorne={texSteleVorn} hinten={texSteleHinten} />}
+          {p.art === "stele" && (
+            <group>
+              <Stele h={steleH} vorne={texSteleVorn} hinten={texSteleHinten} />
+              {c.grossbild !== "keins" && (
+                <group position={[0, Math.min(steleH - 0.85, 1.7) - 0.064, 0.08]}>
+                  <Grossflaeche art={c.grossbild} w={gbW} h={gbH} tex={texScreen} />
+                </group>
+              )}
+            </group>
+          )}
           {p.art === "theke" && <Theke front={texFront} />}
           {p.art === "bar" && (
             <group position={[0, 0, -0.4]}>

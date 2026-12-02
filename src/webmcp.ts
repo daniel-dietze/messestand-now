@@ -51,6 +51,7 @@ function grundriss(c: StandConfig) {
     stand: { typ: c.typ, breite_m: c.breite, tiefe_m: c.tiefe, hoehe_m: Number(c.hoehe), offene_seiten: l.offen },
     koordinaten: "Mitte der Fläche ist x=0, z=0. +x ist rechts, +z ist vorn zum Gang. Meter. drehung_grad 0 heißt: Vorderseite zeigt nach vorn.",
     grossbild: l.gb ? { ort: l.gb.ort, x: runde(l.gb.pos[0]), z: runde(l.gb.pos[2]) } : null,
+    an_der_wand: l.wand.map((p) => ({ id: p.id, name: p.name, x: runde(p.x), hoehe_mitte_m: runde(p.y), breite_m: p.b, hoehe_m: p.h, von_hand: !!p.manuell })),
     teile: l.teile.map((p) => ({
       id: p.id,
       name: p.name,
@@ -82,22 +83,34 @@ export function registriereStandWerkzeuge(s: Steuerung) {
     {
       name: "moebel_verschieben",
       description:
-        "Verschiebt oder dreht ein Möbel auf der Standfläche. Der Planer prüft Kollisionen und freie Laufwege. Passt es nicht, bleibt alles, wie es war, und die Antwort sagt warum.",
+        "Verschiebt oder dreht ein Möbel auf der Standfläche, oder verschiebt ein Display bzw. einen Screen an der Rückwand (ids aus an_der_wand, dann mit hoehe_mitte_m). Der Planer prüft Kollisionen und freie Laufwege. Passt es nicht, bleibt alles, wie es war, und die Antwort sagt warum.",
       inputSchema: {
         type: "object",
         properties: {
           id: { type: "string", description: "id aus stand_grundriss, z. B. theke-0" },
           x: { type: "number", description: "Meter, 0 ist die Mitte, + ist rechts" },
-          z: { type: "number", description: "Meter, 0 ist die Mitte, + ist vorn" },
+          z: { type: "number", description: "Meter, 0 ist die Mitte, + ist vorn (bei Wandteilen weglassen)" },
+          hoehe_mitte_m: { type: "number", description: "Nur für Wandteile: Höhe der Mitte über dem Boden" },
           drehung_grad: { type: "number", enum: [0, 90, 180, 270] },
         },
-        required: ["id", "x", "z"],
+        required: ["id", "x"],
       },
       execute: async (i) => {
         const c = s.lies()
         const id = String(i.id)
-        const vorher = plane(c).teile.find((p) => p.id === id)
+        const l0 = plane(c)
+        const wandTeil = l0.wand.find((p) => p.id === id)
+        if (wandTeil) {
+          const y = i.hoehe_mitte_m === undefined ? wandTeil.y : Number(i.hoehe_mitte_m)
+          const r = pruefeVerschiebung(c, id, Number(i.x), y, 0)
+          if (!r.ok) return { ok: false, fehler: "Dort stößt es an ein anderes Wandteil oder ragt über die Wand.", aktuell: { x: runde(wandTeil.x), hoehe_mitte_m: runde(wandTeil.y) } }
+          s.aendere((alt) => ({ ...alt, verschoben: { ...alt.verschoben, [id]: { x: Number(i.x), z: y, rot: 0 } } }))
+          s.melde(`KI hat ${wandTeil.name} verschoben`)
+          return { ok: true, grundriss: grundriss(s.lies()) }
+        }
+        const vorher = l0.teile.find((p) => p.id === id)
         if (!vorher) return { ok: false, fehler: `Kein Teil mit der id ${id}. Lies zuerst stand_grundriss.` }
+        if (typeof i.z !== "number") return { ok: false, fehler: "Für Möbel bitte x und z angeben." }
         const rot = i.drehung_grad === undefined ? vorher.rot : rad(Number(i.drehung_grad))
         const r = pruefeVerschiebung(c, id, Number(i.x), Number(i.z), rot)
         if (!r.ok) return { ok: false, fehler: "Dort kollidiert es mit etwas oder versperrt einen Laufweg.", aktuell: { x: runde(vorher.x), z: runde(vorher.z) } }
@@ -201,14 +214,16 @@ export function registriereStandWerkzeuge(s: Steuerung) {
     {
       name: "objekt_hinzufuegen",
       description:
-        "Stellt ein eigenes 3D-Objekt auf den Stand, z. B. ein Produkt des Kunden. Entweder ein GLB-Modell (data:-URL oder https mit CORS, höchstens 15 MB) oder einfache Formen. Das Modell wird auf breite, tiefe und hoehe skaliert und kollisionsfrei platziert.",
+        "Stellt ein eigenes 3D-Objekt auf den Stand, z. B. ein Produkt des Kunden, ein Gerät oder ein Auto. Entweder ein GLB-Modell (data:-URL oder https mit CORS, höchstens 25 MB) oder einfache Formen. Das Modell wird auf breite, tiefe und hoehe skaliert und kollisionsfrei platziert. Mit vitrine: true steht es in einer Glasvitrine nach Maß auf einem Sockel.",
       inputSchema: {
         type: "object",
         properties: {
           name: { type: "string" },
-          breite_m: { type: "number", minimum: 0.1, maximum: 4 },
-          tiefe_m: { type: "number", minimum: 0.1, maximum: 4 },
+          breite_m: { type: "number", minimum: 0.1, maximum: 6 },
+          tiefe_m: { type: "number", minimum: 0.1, maximum: 6 },
           hoehe_m: { type: "number", minimum: 0.1, maximum: 3 },
+          vitrine: { type: "boolean", description: "In einer Glasvitrine nach Maß zeigen" },
+          sockel_m: { type: "number", minimum: 0, maximum: 1.2, description: "Sockelhöhe, Standard 0,4 m mit Vitrine, sonst 0" },
           glb: { type: "string" },
           formen: {
             type: "array",
@@ -235,11 +250,13 @@ export function registriereStandWerkzeuge(s: Steuerung) {
         const o: EigenesObjekt = {
           id: `objekt-${Date.now().toString(36)}`,
           name: String(i.name).slice(0, 40),
-          b: Math.min(4, Math.max(0.1, Number(i.breite_m))),
-          t: Math.min(4, Math.max(0.1, Number(i.tiefe_m))),
+          b: Math.min(6, Math.max(0.1, Number(i.breite_m))),
+          t: Math.min(6, Math.max(0.1, Number(i.tiefe_m))),
           h: Math.min(3, Math.max(0.1, Number(i.hoehe_m))),
         }
-        if (typeof i.glb === "string") o.glb = await alsDataUrl(i.glb, /^(model\/gltf-binary|application\/octet-stream|model\/gltf\+json)$/, 15e6)
+        if (i.vitrine === true) o.vitrine = true
+        if (typeof i.sockel_m === "number") o.sockel = Math.min(1.2, Math.max(0, i.sockel_m))
+        if (typeof i.glb === "string") o.glb = await alsDataUrl(i.glb, /^(model\/gltf-binary|application\/octet-stream|model\/gltf\+json)$/, 25e6)
         else if (Array.isArray(i.formen))
           o.formen = (i.formen as EigenesObjekt["formen"])!.slice(0, 40).map((f) => ({
             form: f.form,

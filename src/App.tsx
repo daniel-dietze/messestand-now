@@ -9,7 +9,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Configurator } from "./Configurator"
 import { START, STANDTYPEN, type StandConfig } from "./config"
-import { euro, positionen, preisrahmen } from "./pricing"
+import { AFA_JAHRE, euro, finanzierung, positionen, preisrahmen } from "./pricing"
 import { abonniereProtokoll, agent, type Eintrag } from "./agent"
 import type { Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
@@ -161,12 +161,25 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
 
 function PreisBox({ c }: { c: StandConfig }) {
   const p = preisrahmen(c)
+  const f = finanzierung(p.von)
   return (
     <div className="preis" aria-live="polite">
       <div className="preis-text">
         <p className="preis-label">Preisrahmen Standbau</p>
         <p className="zahl preis-wert">
           {euro(p.von)} <span className="preis-bis">bis</span> {euro(p.bis)}
+        </p>
+        <p className="preis-finanz">
+          oder ab <strong className="zahl">{euro(f.rate)}</strong> im Monat finanzieren
+          <span
+            className="preis-info"
+            tabIndex={0}
+            role="note"
+            aria-label={`Beispielrechnung: ${f.monate} Monate Laufzeit wie die Abschreibung eines Messestands (${AFA_JAHRE} Jahre laut AfA-Tabelle), ${String(f.zins * 100).replace(".", ",")} % Sollzins, auf Basis der unteren Preisgrenze. Kein Finanzierungsangebot. Abschreibung rund ${euro(f.afaProJahr)} pro Jahr.`}
+            title={`Beispielrechnung: ${f.monate} Monate Laufzeit wie die Abschreibung eines Messestands (${AFA_JAHRE} Jahre laut AfA-Tabelle), ${String(f.zins * 100).replace(".", ",")} % Sollzins, auf Basis der unteren Preisgrenze. Kein Finanzierungsangebot. Abschreibung rund ${euro(f.afaProJahr)} pro Jahr.`}
+          >
+            i
+          </span>
         </p>
       </div>
       <a href="#angebot" className="knopf knopf-akzent">

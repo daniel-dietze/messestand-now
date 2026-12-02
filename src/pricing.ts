@@ -37,6 +37,10 @@ export function positionen(c: StandConfig): Position[] {
   if (c.vitrinen > 0) out.push({ label: `${c.vitrinen} × Vitrine beleuchtet`, betrag: c.vitrinen * 650 })
   if (c.stuehle > 0) out.push({ label: `${c.stuehle} × Stuhl für Vorträge`, betrag: c.stuehle * 35 })
   if (c.baenke > 0) out.push({ label: `${c.baenke} × Sitzbank`, betrag: c.baenke * 120 })
+  for (const o of c.objekte ?? []) {
+    if (o.vitrine) out.push({ label: `Vitrine nach Maß für ${o.name}`, betrag: Math.round(650 + o.b * o.t * 420 + o.h * 180) })
+    else if (o.sockel) out.push({ label: `Sockel für ${o.name}`, betrag: Math.round(180 + o.b * o.t * 120) })
+  }
   if (c.licht) out.push({ label: "Traverse", betrag: Math.max(600, flaeche * 60) })
   if (c.licht && c.spots > 0) out.push({ label: `${c.spots} × Spot`, betrag: c.spots * 60 })
   return out
@@ -46,6 +50,15 @@ export function preisrahmen(c: StandConfig) {
   const summe = positionen(c).reduce((s, p) => s + p.betrag, 0)
   const r = (n: number) => Math.round(n / 100) * 100
   return { von: r(summe * 0.9), bis: r(summe * 1.15), summe }
+}
+
+/** Abschreibung laut AfA-Tabelle AV: Messestände 6 Jahre. Beispielrechnung mit Annuität. */
+export const AFA_JAHRE = 6
+export const BEISPIEL_ZINS = 0.069
+export function finanzierung(betrag: number, monate = AFA_JAHRE * 12, zins = BEISPIEL_ZINS) {
+  const i = zins / 12
+  const rate = (betrag * i) / (1 - Math.pow(1 + i, -monate))
+  return { rate: Math.ceil(rate / 10) * 10, monate, zins, afaProJahr: Math.round(betrag / AFA_JAHRE) }
 }
 
 export const euro = (n: number) =>

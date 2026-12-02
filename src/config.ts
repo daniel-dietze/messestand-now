@@ -17,6 +17,10 @@ export interface EigenesObjekt {
   formen?: { form: "box" | "zylinder" | "kugel"; groesse: [number, number, number]; pos: [number, number, number]; farbe: string }[]
   /** Alternativ ein glTF-Binary als data:-URL oder https-URL */
   glb?: string
+  /** In einer Glasvitrine nach Maß auf einem Sockel zeigen */
+  vitrine?: boolean
+  /** Sockelhöhe in Metern (Standard 0 ohne, 0,4 mit Vitrine) */
+  sockel?: number
 }
 
 export interface StandConfig {

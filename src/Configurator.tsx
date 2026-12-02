@@ -532,8 +532,8 @@ export function Configurator({ c, set, marke, setMarke }: { c: StandConfig; set:
 
       <Gruppe titel="Vortrag">
         <p className="feld-hint -mt-2">Die Sitzreihen richten sich zum Großbild aus.</p>
-        <Anzahl label="Stühle" value={c.stuehle} max={12} onChange={(v) => set("stuehle", v)} />
-        <Anzahl label="Sitzbänke" value={c.baenke} max={2} onChange={(v) => set("baenke", v)} />
+        <Anzahl label="Stühle" value={c.stuehle} max={30} onChange={(v) => set("stuehle", v)} />
+        <Anzahl label="Sitzbänke" value={c.baenke} max={8} onChange={(v) => set("baenke", v)} />
       </Gruppe>
 
       <Gruppe titel="Licht und Boden">
