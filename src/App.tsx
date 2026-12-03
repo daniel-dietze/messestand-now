@@ -17,6 +17,7 @@ import { LEERE_MARKE, ladeGoogleSchrift, type MarkenInfo } from "./dienste"
 import { registriereStandWerkzeuge } from "./webmcp"
 import { bruecke } from "./bruecke"
 import { ladeStand, loescheStand, speichereStand } from "./speicher"
+import { zuruecksetzen } from "./schritte"
 import { registriereSchrift } from "./grafik"
 
 const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
@@ -587,6 +588,7 @@ export function App() {
   }, [c, marke, geladen])
   const neu = useCallback(() => {
     loescheStand()
+    zuruecksetzen()
     setC(START)
     setMarke(LEERE_MARKE)
     melde("Stand gelöscht. Du fängst neu an.")

@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@ui-sdk/react/button"
+import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger } from "@ui-sdk/react/accordion"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import {
   SegmentedControl,
@@ -41,16 +42,68 @@ import {
   type StandTyp,
 } from "./config"
 import { ladeSchrift } from "./grafik"
+import { preisrahmen } from "./pricing"
+import { SCHRITTE, oeffne, useSchritte, type SchrittId } from "./schritte"
 import { ladeGoogleSchrift, markeLesen, motiveErzeugen, type MarkenInfo } from "./dienste"
 
 type Set = <K extends keyof StandConfig>(key: K, value: StandConfig[K]) => void
 
-function Gruppe({ titel, children }: { titel: string; children: ReactNode }) {
+const euro = (n: number) => `${n.toLocaleString("de-DE")} €`
+
+/** Ein Schritt des Konfigurators. Läuft über das Accordion des UI SDK, damit Assistenten zugeklappte Schritte selbst öffnen können. */
+function Schritt({ id, nr, zus, children }: { id: SchrittId; nr: number; zus: string; children: ReactNode }) {
+  const st = useSchritte()
+  const offen = st.offen === id
+  const titel = SCHRITTE.find((s) => s.id === id)!.titel
+  const notiz = st.notiz?.schritt === id ? st.notiz : null
+  const box = useRef<HTMLDivElement>(null)
+  // Wenn der Agent hier arbeitet, den Schritt ins Blickfeld holen und das Feld kurz markieren
+  useEffect(() => {
+    if (!notiz) return
+    const raf = requestAnimationFrame(() => box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }))
+    const label = notiz.feld ? [...(box.current?.querySelectorAll("label, .feld-label") ?? [])].find((l) => l.textContent?.trim() === notiz.feld) : null
+    const feld = label?.parentElement
+    feld?.classList.add("agent-markiert")
+    const t = window.setTimeout(() => feld?.classList.remove("agent-markiert"), 3500)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(t)
+      feld?.classList.remove("agent-markiert")
+    }
+  }, [notiz])
   return (
-    <section className="gruppe">
-      <h3 className="gruppe-titel">{titel}</h3>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
+    <AccordionItem value={id} className="schritt" ref={box}>
+      <AccordionHeader className="schritt-h">
+        <AccordionTrigger className="schritt-kopf">
+          <span className="schritt-nr" aria-hidden="true">
+            {nr}
+          </span>
+          <span className="schritt-titel">{titel}</span>
+          {st.agentWar[id] && (
+            <span className="schritt-ki" title="Vom Agenten bearbeitet">
+              KI
+            </span>
+          )}
+          <span className="schritt-zus">{offen ? "" : zus}</span>
+        </AccordionTrigger>
+      </AccordionHeader>
+      <AccordionPanel className="schritt-panel" keepMounted>
+        <div className="flex flex-col gap-4 pb-5">
+          {notiz && (
+            <div className="agent-notiz" role="status">
+              <span className="agent-notiz-ki" aria-hidden="true">
+                KI
+              </span>
+              <div>
+                <p className="m-0">{notiz.warum ?? notiz.was}</p>
+                <p className="agent-notiz-was">{notiz.warum ? `${notiz.was} · ` : ""}Agent</p>
+              </div>
+            </div>
+          )}
+          {children}
+        </div>
+      </AccordionPanel>
+    </AccordionItem>
   )
 }
 
@@ -423,18 +476,22 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
   const [fragt, setFragt] = useState(false)
   const alle = [...marke.paletten.map((p, i) => ({ ...p, id: `m${i}` })), ...PALETTEN.map((p, i) => ({ ...p, id: `s${i}` }))]
   const palette = alle.find((p) => p.farbe1 === c.farbe1 && p.farbe2 === c.farbe2)?.id ?? ""
+  const st = useSchritte()
+  const motivZahl = [c.motivRueck, c.motivLinks, c.motivRechts].filter(Boolean).length
+  const p = preisrahmen(c)
 
   return (
-    <div className="flex flex-col">
-      <Gruppe titel="Fläche">
+    <>
+      <Accordion className="flex flex-col schritte" value={st.offen ? [st.offen] : []} onValueChange={(v) => oeffne((v.at(-1) as SchrittId | undefined) ?? null)} collapsible>
+      <Schritt id="flaeche" nr={1} zus={`${STANDTYPEN.find((s) => s.value === c.typ)?.label}, ${c.breite} × ${c.tiefe} m`}>
         <Segmente<StandTyp> label="Standtyp" value={c.typ} items={STANDTYPEN} onChange={(v) => set("typ", v)} />
         <p className="feld-hint -mt-2">{STANDTYPEN.find((s) => s.value === c.typ)?.hint}</p>
         <Regler label="Breite" value={c.breite} min={3} max={12} onChange={(v) => set("breite", v)} />
         <Regler label="Tiefe" value={c.tiefe} min={3} max={8} onChange={(v) => set("tiefe", v)} />
         <Segmente<Hoehe> label="Wandhöhe" value={c.hoehe} items={HOEHEN} onChange={(v) => set("hoehe", v)} />
-      </Gruppe>
+      </Schritt>
 
-      <Gruppe titel="Marke">
+      <Schritt id="marke" nr={2} zus={[c.firma, c.logo ? "mit Logo" : ""].filter(Boolean).join(", ")}>
         <WebsiteImport c={c} set={set} onMarke={setMarke} />
         <Upload
           label="Logo"
@@ -502,21 +559,20 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
             set("schriftDatei", null)
           }}
         />
-      </Gruppe>
+      </Schritt>
 
-      <Gruppe titel="Motive">
+      <Schritt id="motive" nr={3} zus={motivZahl ? `${motivZahl} ${motivZahl === 1 ? "Motiv" : "Motive"}` : "noch keine"}>
         <MotivStudio c={c} set={set} marke={marke} />
-      </Gruppe>
+      </Schritt>
 
-      <Gruppe titel="Medien">
+      <Schritt id="ausstattung" nr={4} zus={[c.grossbild === "keins" ? "" : GROSSBILD.find((g) => g.value === c.grossbild)?.label, c.stuehle ? `${c.stuehle} Stühle` : "", `${c.theken} ${c.theken === 1 ? "Theke" : "Theken"}`, (c.objekte?.length ?? 0) ? `${c.objekte!.length} eigene` : ""].filter(Boolean).join(", ")}>
+        <h4 className="unter-titel">Medien</h4>
         <Segmente<Grossbild> label="Großbild" value={c.grossbild} items={GROSSBILD} onChange={(v) => set("grossbild", v)} />
         {c.grossbild !== "keins" && (
           <Segmente<GrossbildPos> label="Platzierung" value={c.grossbildPos} items={GROSSBILD_POS} onChange={(v) => set("grossbildPos", v)} />
         )}
         <Anzahl label="Screens 55″" value={c.screens} max={4} onChange={(v) => set("screens", v)} />
-      </Gruppe>
-
-      <Gruppe titel="Möbel">
+        <h4 className="unter-titel">Möbel</h4>
         <Anzahl label="Theken" value={c.theken} max={3} onChange={(v) => set("theken", v)} />
         <Anzahl label="Stehtische" value={c.stehtische} max={4} onChange={(v) => set("stehtische", v)} />
         <Schalter label="Lounge" hint="Couch und Couchtisch" checked={c.lounge} onChange={(v) => set("lounge", v)} />
@@ -525,21 +581,17 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
         )}
         <Schalter label="Bar" hint="Tresen mit drei Hockern" checked={c.bar} onChange={(v) => set("bar", v)} />
         <Schalter label="Pflanzen" checked={c.pflanzen} onChange={(v) => set("pflanzen", v)} />
-      </Gruppe>
-
-      <Gruppe titel="Stauraum">
+        <h4 className="unter-titel">Stauraum</h4>
         <Anzahl label="Sideboards" value={c.sideboards} max={3} onChange={(v) => set("sideboards", v)} />
         <Anzahl label="Vitrinen" value={c.vitrinen} max={2} onChange={(v) => set("vitrinen", v)} />
         <Schalter label="Kabine" hint="Lager und Garderobe" checked={c.kabine} onChange={(v) => set("kabine", v)} />
-      </Gruppe>
-
-      <Gruppe titel="Vortrag">
+        <h4 className="unter-titel">Vortrag</h4>
         <p className="feld-hint -mt-2">Die Sitzreihen richten sich zum Großbild aus.</p>
         <Anzahl label="Stühle" value={c.stuehle} max={30} onChange={(v) => set("stuehle", v)} />
         <Anzahl label="Sitzbänke" value={c.baenke} max={8} onChange={(v) => set("baenke", v)} />
-      </Gruppe>
+      </Schritt>
 
-      <Gruppe titel="Licht und Boden">
+      <Schritt id="licht" nr={5} zus={`${BOEDEN.find((b) => b.value === c.boden)?.label}${c.licht ? `, ${c.spots} Spots` : ""}`}>
         <Schalter label="Traverse mit Licht" checked={c.licht} onChange={(v) => set("licht", v)} />
         {c.licht && <Anzahl label="Spots im Kranz" value={c.spots} max={16} onChange={(v) => set("spots", v)} />}
         <Field className="flex flex-col gap-2">
@@ -551,7 +603,16 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
           </RadioGroup>
           <p className="feld-hint">{BOEDEN.find((b) => b.value === c.boden)?.label}</p>
         </Field>
-      </Gruppe>
+      </Schritt>
+
+      <Schritt id="angebot" nr={6} zus={`${euro(p.von)} bis ${euro(p.bis)}`}>
+        <p className="feld-hint">Preisrahmen {euro(p.von)} bis {euro(p.bis)}. Im Angebot stehen alle Positionen mit Preis, ein Grundriss und die 3D-Ansicht.</p>
+        <button type="button" className="knopf-klein self-start" onClick={() => document.getElementById("angebot")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+          Zum Angebotsformular
+        </button>
+      </Schritt>
+      </Accordion>
+
       <div className="neu-anfangen">
         <p className="feld-hint">Dein Stand bleibt in diesem Browser gespeichert, auch nach dem Neuladen.</p>
         {fragt ? (
@@ -577,6 +638,6 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
           </button>
         )}
       </div>
-    </div>
+    </>
   )
 }

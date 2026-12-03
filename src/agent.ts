@@ -1,4 +1,5 @@
 import { createAgent, registerTools } from "@ui-sdk/react/agent"
+import { agentIn, schrittZuFeld } from "./schritte"
 import type { ObservedChange } from "@ui-sdk/react/agent"
 
 /** Die Brücke für Agenten: liest Zustand und ruft Aktionen der Bedienelemente auf. */
@@ -62,6 +63,11 @@ agent.subscribe((c) => {
   if (c.key === "open" || c.label === "Design-Variante") return
   const wer: Eintrag["wer"] = c.source === "agent" || Date.now() < werkzeugBis ? "agent" : "mensch"
   protokolliere({ wer, was: beschreibe(c), weg: c.source !== "agent" && wer === "agent" ? "webmcp" : undefined })
+  // Der Assistent der Seite stellt ein Feld um: passenden Schritt aufklappen und das Feld markieren
+  if (c.source === "agent" && c.label) {
+    const s = schrittZuFeld(c.label)
+    if (s) agentIn(s, beschreibe(c), undefined, c.label)
+  }
 })
 
 export function abonniereProtokoll(l: Listener) {

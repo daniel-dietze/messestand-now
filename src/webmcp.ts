@@ -8,6 +8,7 @@ import { ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 import { bruecke } from "./bruecke"
 import { protokolliere, werkzeugLaeuft } from "./agent"
+import { agentIn, schrittZuWerkzeug } from "./schritte"
 
 export interface Steuerung {
   lies: () => StandConfig
@@ -454,9 +455,13 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
   /** Führt ein Werkzeug aus und schreibt es als Agent ins Protokoll */
   async function ausfuehren(w: Werkzeug, input: Record<string, unknown>) {
     const lesend = !!w.annotations?.readOnlyHint
+    const schritt = schrittZuWerkzeug(w.name)
+    const grundVorab = typeof input.grund === "string" ? input.grund.slice(0, 200) : undefined
     if (!lesend) {
       meldungen = []
       werkzeugLaeuft(true)
+      // Den passenden Schritt im Konfigurator aufklappen, damit man sieht, wo der Agent arbeitet
+      if (schritt) agentIn(schritt, `${TITEL[w.name] ?? w.name} …`, grundVorab)
     }
     let r: unknown
     try {
@@ -470,6 +475,7 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
       const ok = (r as { ok?: boolean })?.ok !== false
       const text = meldungen?.filter((m) => !m.endsWith("…")).at(-1)?.replace(/^KI (hat )?/, "") ?? TITEL[w.name] ?? w.name
       const grund = typeof input.grund === "string" ? input.grund.slice(0, 200) : undefined
+      if (schritt) agentIn(schritt, ok ? text.charAt(0).toUpperCase() + text.slice(1) : `${TITEL[w.name] ?? w.name} fehlgeschlagen`, grund)
       protokolliere({
         wer: "agent",
         weg: "webmcp",
