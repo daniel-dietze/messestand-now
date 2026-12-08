@@ -4,7 +4,7 @@
  * Grundriss lesen, Möbel verschieben, Marke übergeben, eigene 3D-Objekte hinzufügen.
  */
 import { BILDSTILE, istHex, motivFeld, wandListe, type Bildstil, type EigenesObjekt, type StandConfig } from "./config"
-import { ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
+import { beratungFragen, ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 import { bruecke } from "./bruecke"
 import { protokolliere, werkzeugLaeuft } from "./agent"
@@ -81,7 +81,18 @@ const TITEL: Record<string, string> = {
   blick_wechseln: "Blick gewechselt",
   angebot_formular_ausfuellen: "Angebotsformular ausgefüllt",
   objekt_entfernen: "3D-Objekt entfernt",
+  messeberater_fragen: "Messeberater gefragt",
 }
+
+/** Stand ohne Bilddaten, damit die Anfrage an den Berater klein bleibt */
+function schlank(wert: unknown) {
+  return JSON.parse(
+    JSON.stringify(wert, (_k, v) => (typeof v === "string" && v.startsWith("data:") ? "[Datei vorhanden]" : v)),
+  )
+}
+
+/** Bisheriges Beratungsgespräch, damit Rückfragen Zusammenhang haben */
+const beratungsVerlauf: { frage: string; antwort: string }[] = []
 
 export function registriereStandWerkzeuge(steuerung: Steuerung) {
   // Meldungen eines laufenden Werkzeugs einsammeln, damit sie ins Protokoll kommen
@@ -432,6 +443,35 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
         bruecke.formular({ name: i.name as string, email: i.email as string, messe: i.messe as string })
         s.melde("KI hat das Angebotsformular ausgefüllt")
         return { ok: true, hinweis: "Ausgefüllt, nicht abgeschickt. Bitte den Nutzer, die Angaben zu prüfen und auf „Angebot anfordern“ zu klicken." }
+      },
+    },
+    {
+      name: "messeberater_fragen",
+      description:
+        "Fragt den Messeberater von messestand.now, einen eigenen KI-Agenten mit Wissen über Messestände: Standtypen, Größe, Bauweisen (System, Miete, Individualbau), Oberflächen, Boden, Licht, Medien, Sitzreihen für Vorträge, eigene Exponate und 3D-Modelle, Budget und Zeitplan. Der aktuelle Stand und die Marke werden automatisch mitgeschickt. Antwort: antwort (Beratung), fragen_an_nutzer (stell sie deinem Nutzer, nur er kann sie beantworten) und vorschlaege (nächste Schritte mit Werkzeug). Nutze es am Anfang einer Planung und immer, wenn dein Nutzer unsicher ist oder eine Empfehlung will. Rückfragen sind erwünscht; der Berater kennt das bisherige Gespräch.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          frage: { type: "string", description: "Deine Frage an den Berater, gern mit Ziel, Messe und Wünschen deines Nutzers" },
+        },
+        required: ["frage"],
+      },
+      execute: async (i) => {
+        const frage = String(i.frage ?? "").trim().slice(0, 1500)
+        if (!frage) return { ok: false, fehler: "frage fehlt." }
+        if (typeof i.grund !== "string" || !i.grund) i.grund = `Frage: ${frage.slice(0, 180)}`
+        s.melde("KI fragt den Messeberater …")
+        const m = s.liesMarke()
+        const r = await beratungFragen({
+          frage,
+          stand: { ...schlank(s.lies()), verschoben: undefined },
+          marke: { beschreibung: m.beschreibung, bildsprache: m.bildsprache, elemente: m.elemente },
+          verlauf: beratungsVerlauf.slice(-6),
+        })
+        beratungsVerlauf.push({ frage, antwort: r.antwort })
+        const rueckfrage = r.fragen_an_nutzer[0] ? ` Rückfrage an dich: ${r.fragen_an_nutzer[0]}` : ""
+        s.melde(`Berater: ${r.antwort.length > 240 ? r.antwort.slice(0, 237) + "…" : r.antwort}${rueckfrage}`)
+        return r
       },
     },
     {

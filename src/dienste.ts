@@ -100,6 +100,24 @@ export async function motiveErzeugen(body: {
   return r.motive
 }
 
+export interface Beratung {
+  ok: boolean
+  antwort: string
+  fragen_an_nutzer: string[]
+  vorschlaege: { werkzeug: string; was: string; warum: string }[]
+  hinweis: string
+}
+
+/** Fragt den Messeberater (n8n + Wissensbasis + Gemini) */
+export async function beratungFragen(body: {
+  frage: string
+  stand: unknown
+  marke: unknown
+  verlauf: { frage: string; antwort: string }[]
+}) {
+  return await post<Beratung>("messestand-beratung", body, 60_000)
+}
+
 /** Lädt eine Google-Schrift nach. Gibt den Namen zurück, wenn sie verfügbar ist. */
 export async function ladeGoogleSchrift(family: string) {
   const id = `gf-${family.replace(/\s+/g, "-")}`

@@ -11,8 +11,9 @@
       "displayName": "Messestand planen mit messestand.now",
       "type": "text/markdown; profile=\"urn:air:agent-skills\"",
       "url": "https://messestand.now/skills/messestand-planen/SKILL.md",
-      "description": "Anleitung für KI-Agenten: einen Messestand im 3D-Konfigurator von messestand.now über WebMCP planen, mit Marke, Möbeln, Wandmotiven, Preisrahmen und Angebotsanfrage.",
+      "description": "Anleitung für KI-Agenten: einen Messestand im 3D-Konfigurator von messestand.now über WebMCP planen, mit Messeberater, Marke, Möbeln, eigenen 3D-Modellen, Wandmotiven, Preisrahmen und Angebotsanfrage.",
       "capabilities": [
+        "messeberater_fragen",
         "stand_grundriss",
         "moebel_verschieben",
         "marke_uebergeben",
@@ -34,7 +35,7 @@
         "webmcp"
       ],
       "version": "1.0.0",
-      "updatedAt": "2026-12-08T09:00:00Z"
+      "updatedAt": "2026-12-08T16:30:00Z"
     }
   ]
 }

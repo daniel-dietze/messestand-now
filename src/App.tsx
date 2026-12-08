@@ -553,7 +553,7 @@ export function App() {
   cRef.current = c
   const melde = useCallback((text: string) => {
     setMeldung(text)
-    window.setTimeout(() => setMeldung((m) => (m === text ? "" : m)), 4500)
+    window.setTimeout(() => setMeldung((m) => (m === text ? "" : m)), Math.min(12000, 3000 + text.length * 40))
   }, [])
   const verschieben = useMemo<Verschieben>(
     () => ({

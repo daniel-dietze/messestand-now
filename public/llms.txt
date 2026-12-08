@@ -1,6 +1,6 @@
 # messestand.now
 
-> 3D-Messestand-Konfigurator. KI-Agenten können den Stand über WebMCP planen: Grundriss lesen, Möbel und Displays verschieben, eine Marke übergeben und eigene 3D-Objekte (z. B. Produkte, Geräte, Autos) aufstellen.
+> 3D-Messestand-Konfigurator. KI-Agenten können den Stand über WebMCP planen: Grundriss lesen, Möbel und Displays verschieben, eine Marke übergeben eigene 3D-Objekte (z. B. Produkte, Geräte, Autos) aufstellen und sich von einem Messeberater-Agenten beraten lassen.
 
 ## So verbinden sich Agenten
 
@@ -10,6 +10,7 @@
 
 ## Werkzeuge
 
+- `messeberater_fragen`: Fragt den Messeberater, einen eigenen Agenten mit Wissensbasis (Standtypen, Bauweisen, Oberflächen, Boden, Licht, Sitzreihen, eigene 3D-Modelle, Budget, Zeitplan). Antwortet mit Beratung, Fragen an deinen Nutzer und nächsten Schritten. Stand und Marke gehen automatisch mit.
 - `stand_grundriss`: Maße, offene Seiten, Möbel und Wanddisplays mit Position, Drehung und Größe, was keinen Platz findet. Zuerst aufrufen.
 - `moebel_verschieben`: Möbel (`x`, `z`, `drehung_grad`) oder Wanddisplays (`x`, `hoehe_mitte_m`) verschieben. Der Planer prüft Kollisionen und Laufwege.
 - `moebel_automatisch`: Von Hand gesetzte Positionen aufheben.
@@ -26,7 +27,8 @@
 - [Konfigurator](https://messestand.now/): 3D-Stand planen, Preisrahmen sofort
 - [Angebot anfordern](https://messestand.now/#angebot): Formular für das ausführliche Angebot
 - [Skill „Messestand planen“](https://messestand.now/skills/messestand-planen/SKILL.md): Ablauf für Agenten
-- [ARD-Manifest](https://messestand.now/.well-known/ard.json): Agentic Resource Discovery
+- [Wissensbasis Messestand-Beratung](https://messestand.now/wissen/messestand-beratung.md): Richtwerte zu Standtypen, Bauweisen, Kosten, Zeitplan
+- [ARD-Manifest](https://messestand.now/.well-known/ai-catalog.json): Agentic Resource Discovery
 
 ## Koordinaten
 
