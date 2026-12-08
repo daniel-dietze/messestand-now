@@ -26,40 +26,14 @@ const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D
 /** Hier später den n8n-Webhook eintragen. Solange leer, wird nichts verschickt. */
 const ANFRAGE_WEBHOOK = ""
 
-type Variante = "a" | "b" | "c"
 const BLICKE: { value: Blick; label: string }[] = [
   { value: "ueberblick", label: "Überblick" },
   { value: "augenhoehe", label: "Augenhöhe" },
   { value: "vorbeigehen", label: "Vorbeigehen" },
 ]
 
-const VARIANTEN: { value: Variante; label: string; szene: Szene }[] = [
-  {
-    value: "a",
-    label: "Hallenlicht",
-    szene: { bg: "#E6E9ED", halle: "#E1E5E9", gang: "#D6DBE0", gridCell: "#CBD1D7", gridSection: "#B4BBC2", hemi: 1.1, nacht: false },
-  },
-  {
-    value: "b",
-    label: "Nachtaufbau",
-    szene: { bg: "#0B0E13", halle: "#10141A", gang: "#151A21", gridCell: "#1B222C", gridSection: "#26314A", hemi: 0.75, nacht: true },
-  },
-  {
-    value: "c",
-    label: "Kobalt",
-    szene: { bg: "#2233D0", halle: "#2536D3", gang: "#3042DA", gridCell: "#3546DC", gridSection: "#4E5EE4", hemi: 1.05, nacht: false },
-  },
-]
-
-function ladeVariante(): Variante {
-  try {
-    const v = localStorage.getItem("messestand-variante")
-    if (v === "a" || v === "b" || v === "c") return v
-  } catch {
-    /* ohne Speicher geht es auch */
-  }
-  return "b"
-}
+/** Bühne im Look „Nachtaufbau“: dunkle Halle, Gelb als Akzent */
+const SZENE: Szene = { bg: "#0B0E13", halle: "#10141A", gang: "#151A21", gridCell: "#1B222C", gridSection: "#26314A", hemi: 0.75, nacht: true }
 
 function Kopf({ kiOffen, toggleKi }: { kiOffen: boolean; toggleKi: () => void }) {
   return (
@@ -231,8 +205,6 @@ function Hero({
   setMarke,
   kiOffen,
   setKiOffen,
-  variante,
-  setVariante,
   neu,
 }: {
   c: StandConfig
@@ -244,12 +216,10 @@ function Hero({
   setMarke: (m: MarkenInfo) => void
   kiOffen: boolean
   setKiOffen: (v: boolean) => void
-  variante: Variante
-  setVariante: (v: Variante) => void
   neu: () => void
 }) {
   const reduce = useReducedMotion()
-  const szene = VARIANTEN.find((v) => v.value === variante)!.szene
+  const szene = SZENE
   const [blick, setBlick] = useState<Blick>("ueberblick")
   // 3D erst nach dem ersten Bild laden, damit Text und Konfigurator sofort stehen
   const [dreiD, setDreiD] = useState(false)
@@ -295,19 +265,6 @@ function Hero({
         <div className="buehne-unten">
           <GrundrissHinweis l={l} c={c} set={set} meldung={meldung} />
           <div className="buehne-fuss">
-          <SegmentedControl
-            aria-label="Design-Variante"
-            value={variante}
-            onValueChange={(v) => v && setVariante(v as Variante)}
-            className="segmente varianten"
-          >
-            <SegmentedControlIndicator className="segmente-indikator" />
-            {VARIANTEN.map((v) => (
-              <SegmentedControlItem key={v.value} value={v.value} className="segment">
-                {v.value.toUpperCase()}<span className="v-name"> {v.label}</span>
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
           <SegmentedControl
             aria-label="Blickwinkel"
             value={blick}
@@ -527,21 +484,9 @@ function Fragen() {
 export function App() {
   const [c, setC] = useState<StandConfig>(START)
   const [kiOffen, setKiOffen] = useState(false)
-  const [variante, setVarianteState] = useState<Variante>(ladeVariante)
   const set = useCallback(<K extends keyof StandConfig>(k: K, v: StandConfig[K]) => {
     setC((alt) => ({ ...alt, [k]: v }))
   }, [])
-  const setVariante = (v: Variante) => {
-    setVarianteState(v)
-    try {
-      localStorage.setItem("messestand-variante", v)
-    } catch {
-      /* egal */
-    }
-  }
-  useEffect(() => {
-    document.documentElement.dataset.variante = variante
-  }, [variante])
 
   // Grundriss: der Planer stellt alles kollisionsfrei auf
   const l = useMemo(() => plane(c), [c])
@@ -640,7 +585,7 @@ export function App() {
     <>
       <Kopf kiOffen={kiOffen} toggleKi={() => setKiOffen((o) => !o)} />
       <main>
-        <Hero c={c} set={set} l={l} v={verschieben} meldung={meldung} marke={marke} setMarke={setMarke} kiOffen={kiOffen} setKiOffen={setKiOffen} variante={variante} setVariante={setVariante} neu={neu} />
+        <Hero c={c} set={set} l={l} v={verschieben} meldung={meldung} marke={marke} setMarke={setMarke} kiOffen={kiOffen} setKiOffen={setKiOffen} neu={neu} />
         <Angebot c={c} />
         <Ablauf />
         <Fragen />

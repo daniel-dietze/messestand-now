@@ -7,33 +7,12 @@
 /*
   VOICE   Messebau-Werkstatt: präzise, hell beleuchtet, selbstbewusst.
   IDEE    Die Seite benimmt sich wie eine Messehalle: Bühne mit Stand, Gang, Licht.
-  FARBE   A Hallenlicht, B Nachtaufbau, C Kobalt. Je eine Grundfarbe, ein Akzent.
+  FARBE   Nachtaufbau: dunkle Halle, Gelb als Akzent.
   TYPE    Archivo, breit (wdth 125) für Titel, normal für Text.
   LAYOUT  Bühne links groß, Spezifikation rechts als schwebende Karte, KI links einblendbar.
 */
 
-:root,
-:root[data-variante="a"] {
-  --seite: #e6e9ed;
-  --flaeche: #ffffff;
-  --flaeche-2: #f1f3f5;
-  --linie: #dde1e6;
-  --tinte: #141922;
-  --leise: #5a6471;
-  --leiser: #8a939e;
-  --akzent: #2b3bd6;
-  --akzent-tief: #1f2bb0;
-  --akzent-tinte: #ffffff;
-  --signal: #f5c431;
-  --buehne-tinte: #141922;
-  --buehne-leise: #4e5865;
-  --preis-bg: #141922;
-  --preis-tinte: #ffffff;
-  --schatten: 0 30px 60px -30px rgba(20, 25, 34, 0.35), 0 0 0 1px rgba(20, 25, 34, 0.05);
-  --protokoll-bg: #141922;
-  color-scheme: light;
-}
-:root[data-variante="b"] {
+:root {
   --seite: #0b0e13;
   --flaeche: #151a21;
   --flaeche-2: #1d232c;
@@ -52,26 +31,6 @@
   --schatten: 0 30px 80px -30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --protokoll-bg: #0f1318;
   color-scheme: dark;
-}
-:root[data-variante="c"] {
-  --seite: #eef0f6;
-  --flaeche: #ffffff;
-  --flaeche-2: #f1f3f8;
-  --linie: #dfe2ec;
-  --tinte: #111633;
-  --leise: #535a78;
-  --leiser: #8a90a8;
-  --akzent: #2233d0;
-  --akzent-tief: #1a28a8;
-  --akzent-tinte: #ffffff;
-  --signal: #ffd23f;
-  --buehne-tinte: #ffffff;
-  --buehne-leise: #c7ccff;
-  --preis-bg: #ffd23f;
-  --preis-tinte: #111633;
-  --schatten: 0 30px 60px -30px rgba(17, 22, 51, 0.45);
-  --protokoll-bg: #111633;
-  color-scheme: light;
 }
 
 :root {
@@ -119,7 +78,6 @@ body {
   }
   .marke { font-stretch: 125%; font-weight: 850; font-size: 20px; letter-spacing: -0.015em; text-decoration: none; color: var(--tinte); }
   .marke-now { color: var(--akzent); }
-  :root[data-variante="c"] .marke-now { color: var(--akzent); }
   .navlink { color: var(--leise); text-decoration: none; }
   .navlink:hover { color: var(--tinte); }
   .ki-knopf {
@@ -290,7 +248,7 @@ body {
   .segmente-indikator:not([data-visible]) { opacity: 0; }
   .segment { flex: 1; padding: 9px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--leise); font: 650 14px/1.2 var(--font-sans); cursor: pointer; transition: color 180ms; }
   .segment[data-checked] { color: var(--seite); }
-  :root[data-variante="b"] .segment[data-checked] { color: #0b0e13; }
+  :root .segment[data-checked] { color: #0b0e13; }
 
   .regler { position: relative; display: flex; align-items: center; height: 26px; cursor: pointer; touch-action: none; }
   .regler-spur { position: relative; width: 100%; height: 6px; border-radius: 6px; background: var(--flaeche-2); }
@@ -378,9 +336,7 @@ body {
   .preis-wert { margin: 4px 0 0; font-stretch: 112%; font-weight: 850; font-size: 28px; line-height: 1.05; letter-spacing: -0.015em; }
   .preis-bis { font-weight: 500; opacity: 0.7; font-size: 0.7em; }
   .preis .knopf-akzent { background: var(--akzent); color: var(--akzent-tinte); }
-  :root[data-variante="b"] .preis .knopf-akzent,
-  :root[data-variante="c"] .preis .knopf-akzent { background: #141922; color: #fff; }
-  :root[data-variante="c"] .preis .knopf-akzent { background: #2233d0; }
+  :root .preis .knopf-akzent { background: #141922; color: #fff; }
 
   /* Knöpfe */
   .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 22px; border: 0; border-radius: 14px; font: 700 16px/1.2 var(--font-sans); text-decoration: none; cursor: pointer; transition: background 160ms, transform 120ms, box-shadow 160ms; }
