@@ -108,6 +108,7 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
                         {e.berater.fragen.map((f) => (
                           <li key={f}>{f}</li>
                         ))}
+                        {e.berater.faq.length > 5 && <li>und {e.berater.faq.length - 5} weitere</li>}
                       </ul>
                     </div>
                   )}
@@ -115,7 +116,7 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
                     <div className="gespraech-quelle">
                       <p>Gefunden in der FAQ</p>
                       <ul>
-                        {e.berater.faq.map((f) => (
+                        {e.berater.faq.slice(0, 5).map((f) => (
                           <li key={f.nr}>
                             #{f.nr} {f.frage}
                             {f.intern && <span className="faq-intern">nur bei messestand.now</span>}
