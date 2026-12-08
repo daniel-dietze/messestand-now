@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Agentmap: https://messestand.now/.well-known/ard.json
+Agentmap: https://messestand.now/.well-known/ai-catalog.json

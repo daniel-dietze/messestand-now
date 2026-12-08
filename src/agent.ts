@@ -1,6 +1,7 @@
 import { createAgent, registerTools } from "@ui-sdk/react/agent"
 import { agentIn, schrittZuFeld } from "./schritte"
 import type { ObservedChange } from "@ui-sdk/react/agent"
+import { webmcpBereit } from "./webmcp-laden"
 
 /** Die Brücke für Agenten: liest Zustand und ruft Aktionen der Bedienelemente auf. */
 export const agent = createAgent()
@@ -12,9 +13,11 @@ Object.assign(window, { agent })
  * bekommt sein Agent snapshot, query und act. Das Absenden der Anfrage
  * ist mit data-agent-confirm markiert und braucht immer den Menschen.
  */
-registerTools(agent, {
-  allow: (step) => !step.confirm || window.confirm(step.confirm),
-})
+webmcpBereit.then(() =>
+  registerTools(agent, {
+    allow: (step) => !step.confirm || window.confirm(step.confirm),
+  }),
+)
 
 export interface Eintrag {
   id: number

@@ -41,7 +41,7 @@ import {
   type StandConfig,
   type StandTyp,
 } from "./config"
-import { ladeSchrift } from "./grafik"
+import { ladeSchrift } from "./schrift"
 import { preisrahmen } from "./pricing"
 import { SCHRITTE, oeffne, useSchritte, type SchrittId } from "./schritte"
 import { ladeGoogleSchrift, markeLesen, motiveErzeugen, type MarkenInfo } from "./dienste"

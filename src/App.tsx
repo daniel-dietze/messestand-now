@@ -15,10 +15,11 @@ import type { Blick, Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
 import { LEERE_MARKE, ladeGoogleSchrift, type MarkenInfo } from "./dienste"
 import { registriereStandWerkzeuge } from "./webmcp"
+import { webmcpBereit } from "./webmcp-laden"
 import { bruecke } from "./bruecke"
 import { ladeStand, loescheStand, speichereStand } from "./speicher"
 import { zuruecksetzen } from "./schritte"
-import { registriereSchrift } from "./grafik"
+import { registriereSchrift } from "./schrift"
 
 const Booth3D = lazy(() => import("./Booth3D").then((m) => ({ default: m.Booth3D })))
 
@@ -606,9 +607,12 @@ export function App() {
   }, [melde])
 
   // Zusätzliche WebMCP-Werkzeuge für die KI des Besuchers
-  useEffect(
-    () =>
-      registriereStandWerkzeuge({
+  useEffect(() => {
+    let aufraeumen: (() => void) | undefined
+    let vorbei = false
+    webmcpBereit.then(() => {
+      if (vorbei) return
+      aufraeumen = registriereStandWerkzeuge({
         lies: () => cRef.current,
         aendere: (f) =>
           setC((alt) => {
@@ -624,9 +628,13 @@ export function App() {
           }),
         liesMarke: () => markeRef.current,
         melde,
-      }),
-    [melde],
-  )
+      })
+    })
+    return () => {
+      vorbei = true
+      aufraeumen?.()
+    }
+  }, [melde])
 
   return (
     <>

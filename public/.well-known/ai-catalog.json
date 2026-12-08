@@ -1,0 +1,40 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "messestand.now",
+    "identifier": "did:web:messestand.now",
+    "documentationUrl": "https://messestand.now/llms.txt"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:messestand.now:messestand-planen:skill",
+      "displayName": "Messestand planen mit messestand.now",
+      "type": "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url": "https://messestand.now/skills/messestand-planen/SKILL.md",
+      "description": "Anleitung für KI-Agenten: einen Messestand im 3D-Konfigurator von messestand.now über WebMCP planen, mit Marke, Möbeln, Wandmotiven, Preisrahmen und Angebotsanfrage.",
+      "capabilities": [
+        "stand_grundriss",
+        "moebel_verschieben",
+        "marke_uebergeben",
+        "motive_erzeugen",
+        "objekt_hinzufuegen",
+        "blick_wechseln",
+        "angebot_formular_ausfuellen"
+      ],
+      "representativeQueries": [
+        "Plan mir einen Messestand mit 3 x 4 m für die Hannover Messe",
+        "Was kostet ein Eckstand mit Theke und Display?",
+        "Baue einen Messestand im Design meiner Website",
+        "Messestand mit Sitzreihen für Live-Vorträge konfigurieren"
+      ],
+      "tags": [
+        "messestand",
+        "messebau",
+        "konfigurator",
+        "webmcp"
+      ],
+      "version": "1.0.0",
+      "updatedAt": "2026-12-08T09:00:00Z"
+    }
+  ]
+}
