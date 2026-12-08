@@ -38,5 +38,12 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
+  },
+  "overrides": {
+    "rolldown": "1.4.0"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-linux-arm64-gnu": "1.4.0",
+    "@rolldown/binding-linux-x64-gnu": "1.4.0"
   }
 }
