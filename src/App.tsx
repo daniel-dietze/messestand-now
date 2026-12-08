@@ -60,6 +60,12 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
   useEffect(() => abonniereProtokoll(setLog), [])
 
   const anzahl = (w: Eintrag["wer"]) => log.filter((e) => e.wer === w).length
+  // Wie ein Chat: älteste oben, neueste unten, automatisch nach unten scrollen
+  const verlauf = [...log].reverse()
+  const ende = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    ende.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+  }, [log.length])
   const zeit = (e: Eintrag) => e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
 
   return (
@@ -87,7 +93,7 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
             </li>
           )}
           <AnimatePresence initial={false}>
-            {log.map((e) =>
+            {verlauf.map((e) =>
               e.wer === "berater" ? (
                 <motion.li key={e.id} className="gespraech gespraech-berater" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
                   <span className="tag tag-berater">
@@ -106,9 +112,17 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
                     </div>
                   )}
                   {!!e.berater?.faq.length && (
-                    <p className="gespraech-quelle">
-                      Aus der FAQ: {e.berater.faq.map((f) => `#${f.nr}${f.intern ? " (intern)" : ""}`).join(", ")}
-                    </p>
+                    <div className="gespraech-quelle">
+                      <p>Gefunden in der FAQ</p>
+                      <ul>
+                        {e.berater.faq.map((f) => (
+                          <li key={f.nr}>
+                            #{f.nr} {f.frage}
+                            {f.intern && <span className="faq-intern">nur bei messestand.now</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
                   <time className="zahl protokoll-zeit">{zeit(e)}</time>
                 </motion.li>
@@ -137,6 +151,7 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
               ),
             )}
           </AnimatePresence>
+          <li ref={ende} aria-hidden="true" />
         </ol>
       </div>
     </aside>

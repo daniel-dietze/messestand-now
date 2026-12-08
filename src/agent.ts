@@ -65,7 +65,7 @@ export function protokolliere(e: Omit<Eintrag, "id" | "zeit">) {
 }
 
 agent.subscribe((c) => {
-  if (c.key === "open" || c.label === "Design-Variante") return
+  if (c.key === "open" || c.component === "accordion" || !c.label) return
   const wer: Eintrag["wer"] = c.source === "agent" || Date.now() < werkzeugBis ? "agent" : "mensch"
   protokolliere({ wer, was: beschreibe(c), weg: c.source !== "agent" && wer === "agent" ? "webmcp" : undefined })
   // Der Assistent der Seite stellt ein Feld um: passenden Schritt aufklappen und das Feld markieren

@@ -201,6 +201,9 @@ body {
   .gespraech-fragen p { margin: 0 0 4px; font-size: 12px; font-weight: 650; color: #d9c8ff; }
   .gespraech-fragen ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #c9cfd8; line-height: 1.4; }
   .gespraech-quelle { margin: 0; font-size: 12px; color: #8a94a2; }
+  .gespraech-quelle p { margin: 0 0 4px; font-weight: 650; color: #b9a8e8; }
+  .gespraech-quelle ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; color: #c9cfd8; }
+  .faq-intern { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #3a2d5c; color: #d9c8ff; font-size: 11px; white-space: nowrap; }
   .gespraech .protokoll-zeit { grid-column: auto; }
   .tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
   .tag-mensch { background: #2f3640; color: #dfe4ea; }
