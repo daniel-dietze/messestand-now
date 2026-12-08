@@ -483,6 +483,8 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
           verlauf: beratungsVerlauf.slice(-6),
         })
         beratungsVerlauf.push({ frage, antwort: r.antwort })
+        protokolliere({ wer: "agent", weg: "webmcp", was: "Fragt den Messeberater", warum: frage.slice(0, 400) })
+        protokolliere({ wer: "berater", was: r.antwort, berater: { fragen: r.fragen_an_nutzer ?? [], faq: (r as { faq?: { nr: number; frage: string; intern: boolean }[] }).faq ?? [] } })
         const rueckfrage = r.fragen_an_nutzer[0] ? ` Rückfrage an dich: ${r.fragen_an_nutzer[0]}` : ""
         s.melde(`Berater: ${r.antwort.length > 240 ? r.antwort.slice(0, 237) + "…" : r.antwort}${rueckfrage}`)
         return r
@@ -551,7 +553,7 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
       const text = meldungen?.filter((m) => !m.endsWith("…")).at(-1)?.replace(/^KI (hat )?/, "") ?? TITEL[w.name] ?? w.name
       const grund = typeof input.grund === "string" ? input.grund.slice(0, 200) : undefined
       if (schritt) agentIn(schritt, ok ? text.charAt(0).toUpperCase() + text.slice(1) : `${TITEL[w.name] ?? w.name} fehlgeschlagen`, grund)
-      protokolliere({
+      if (w.name !== "messeberater_fragen" || !ok) protokolliere({
         wer: "agent",
         weg: "webmcp",
         was: ok ? text.charAt(0).toUpperCase() + text.slice(1) : `${TITEL[w.name] ?? w.name} fehlgeschlagen: ${(r as { fehler?: string }).fehler ?? ""}`,

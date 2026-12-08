@@ -192,6 +192,16 @@ body {
   .protokoll-warum { font-size: 13px; line-height: 1.35; color: #c9cfd8; }
   .protokoll-weg { font-size: 11px; color: #8a94a2; }
   .protokoll-zeit { grid-column: 2; font-size: 12px; color: #6f7987; }
+  .tag-berater { background: #2a2140; color: #d9c8ff; }
+  .gespraech { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 12px 14px; border-radius: 14px; font-size: 14px; }
+  .gespraech-agent { background: #1c222b; margin-right: 28px; }
+  .gespraech-berater { background: #221c33; margin-left: 28px; }
+  .gespraech .tag { align-self: flex-start; }
+  .gespraech-text { margin: 0; line-height: 1.45; color: #eef1f5; overflow-wrap: anywhere; }
+  .gespraech-fragen p { margin: 0 0 4px; font-size: 12px; font-weight: 650; color: #d9c8ff; }
+  .gespraech-fragen ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: #c9cfd8; line-height: 1.4; }
+  .gespraech-quelle { margin: 0; font-size: 12px; color: #8a94a2; }
+  .gespraech .protokoll-zeit { grid-column: auto; }
   .tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
   .tag-mensch { background: #2f3640; color: #dfe4ea; }
   .tag-agent { background: #f5c431; color: #141922; }

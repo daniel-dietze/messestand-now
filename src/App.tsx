@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Cancel01Icon, Robot01Icon, UserIcon } from "@hugeicons/core-free-icons"
+import { BubbleChatIcon, Cancel01Icon, Robot01Icon, UserIcon } from "@hugeicons/core-free-icons"
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
@@ -10,7 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Configurator } from "./Configurator"
 import { START, STANDTYPEN, type StandConfig } from "./config"
 import { AFA_JAHRE, euro, finanzierung, positionen, preisrahmen } from "./pricing"
-import { abonniereProtokoll, agent, type Eintrag } from "./agent"
+import { abonniereProtokoll, type Eintrag } from "./agent"
 import type { Blick, Szene, Verschieben } from "./Booth3D"
 import { plane, pruefeVerschiebung, type Layout } from "./layout"
 import { LEERE_MARKE, ladeGoogleSchrift, type MarkenInfo } from "./dienste"
@@ -55,37 +55,12 @@ function Kopf({ kiOffen, toggleKi }: { kiOffen: boolean; toggleKi: () => void })
   )
 }
 
-const VORFUEHRUNG: { ref: string; action: string; args: unknown[] }[][] = [
-  [{ ref: "Firmenname auf der Wand", action: "setValue", args: ["Nordlicht Robotics"] }],
-  [{ ref: "Standtyp", action: "setValue", args: ["kopf"] }],
-  [{ ref: "Breite", action: "setValue", args: [9] }],
-  [{ ref: "Tiefe", action: "setValue", args: [6] }],
-  [{ ref: "Primärfarbe", action: "setValue", args: ["#E8604C"] }],
-  [{ ref: "Sekundärfarbe", action: "setValue", args: ["#1F2A44"] }],
-  [{ ref: "Großbild", action: "setValue", args: ["beamer"] }],
-  [{ ref: "Theken", action: "setValue", args: [2] }],
-  [{ ref: "Stehtische", action: "setValue", args: [3] }],
-  [{ ref: "Stühle", action: "setValue", args: [8] }],
-  [{ ref: "Spots im Kranz", action: "setValue", args: [10] }],
-]
-
 function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => void }) {
   const [log, setLog] = useState<Eintrag[]>([])
-  const [laeuft, setLaeuft] = useState(false)
   useEffect(() => abonniereProtokoll(setLog), [])
 
-  const vorfuehren = useCallback(async () => {
-    setLaeuft(true)
-    if (window.matchMedia("(max-width: 900px)").matches) schliessen()
-    for (const steps of VORFUEHRUNG) {
-      await agent.act({ steps })
-      await new Promise((r) => setTimeout(r, 600))
-    }
-    setLaeuft(false)
-  }, [schliessen])
-
-  const mensch = log.filter((e) => e.wer === "mensch").length
-  const ki = log.filter((e) => e.wer === "agent").length
+  const anzahl = (w: Eintrag["wer"]) => log.filter((e) => e.wer === w).length
+  const zeit = (e: Eintrag) => e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
 
   return (
     <aside id="ki-sidebar" className="ki" data-offen={offen || undefined} aria-label="KI-Assistent" inert={!offen}>
@@ -96,51 +71,71 @@ function KiSidebar({ offen, schliessen }: { offen: boolean; schliessen: () => vo
             <HugeiconsIcon icon={Cancel01Icon} size={18} strokeWidth={1.8} />
           </button>
         </div>
-        <p className="ki-text">
-          Diese Seite bietet Assistenten wie ChatGPT eigene Werkzeuge an. Der Assistent liest, was es gibt, und stellt den
-          Stand direkt ein. Den Preis rechnet die Seite. Abschicken kannst nur du.
-        </p>
-        <blockquote className="ki-prompt">
-          „Plan mir einen Kopfstand, 9 × 6 m, mit Beamer, zwei Theken, drei Stehtischen, acht Stühlen für Vorträge und zehn Spots. In Koralle und Nachtblau,
-          für Nordlicht Robotics.“
-        </blockquote>
-        <Button className="knopf knopf-akzent w-full" onClick={vorfuehren} disabled={laeuft}>
-          {laeuft ? "Assistent plant gerade" : "Assistent vorführen"}
-        </Button>
-        <p className="ki-klein">Nutzt dieselben Werkzeuge, die ChatGPT über WebMCP bekommt.</p>
 
         <div className="protokoll-kopf">
-          <p>Wer hat was geändert</p>
+          <p>Was passiert</p>
           <p className="zahl flex gap-1.5">
-            <span className="tag tag-mensch">Mensch {mensch}</span>
-            <span className="tag tag-agent">Agent {ki}</span>
+            <span className="tag tag-mensch">Mensch {anzahl("mensch")}</span>
+            <span className="tag tag-agent">Agent {anzahl("agent")}</span>
+            <span className="tag tag-berater">Berater {anzahl("berater")}</span>
           </p>
         </div>
         <ol className="protokoll-liste" aria-live="polite">
-          {log.length === 0 && <li className="protokoll-leer">Stell etwas am Stand um oder lass den Assistenten planen.</li>}
+          {log.length === 0 && (
+            <li className="protokoll-leer">
+              Sobald ein Agent die Seite über WebMCP nutzt, steht hier, was er tut und was der Messeberater von messestand.now ihm antwortet.
+            </li>
+          )}
           <AnimatePresence initial={false}>
-            {log.map((e) => (
-              <motion.li
-                key={e.id}
-                className="protokoll-zeile"
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22 }}
-              >
-                <span className={`tag ${e.wer === "agent" ? "tag-agent" : "tag-mensch"}`}>
-                  <HugeiconsIcon icon={e.wer === "agent" ? Robot01Icon : UserIcon} size={13} strokeWidth={1.8} />
-                  {e.wer === "agent" ? "Agent" : "Mensch"}
-                </span>
-                <span className="protokoll-was">
-                  {e.was}
-                  {e.warum && <span className="protokoll-warum">„{e.warum}“</span>}
-                  {e.weg === "webmcp" && <span className="protokoll-weg">über WebMCP</span>}
-                </span>
-                <time className="zahl protokoll-zeit">
-                  {e.zeit.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-                </time>
-              </motion.li>
-            ))}
+            {log.map((e) =>
+              e.wer === "berater" ? (
+                <motion.li key={e.id} className="gespraech gespraech-berater" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+                  <span className="tag tag-berater">
+                    <HugeiconsIcon icon={BubbleChatIcon} size={13} strokeWidth={1.8} />
+                    Messeberater antwortet
+                  </span>
+                  <p className="gespraech-text">{e.was}</p>
+                  {!!e.berater?.fragen.length && (
+                    <div className="gespraech-fragen">
+                      <p>Rückfragen an den Nutzer</p>
+                      <ul>
+                        {e.berater.fragen.map((f) => (
+                          <li key={f}>{f}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {!!e.berater?.faq.length && (
+                    <p className="gespraech-quelle">
+                      Aus der FAQ: {e.berater.faq.map((f) => `#${f.nr}${f.intern ? " (intern)" : ""}`).join(", ")}
+                    </p>
+                  )}
+                  <time className="zahl protokoll-zeit">{zeit(e)}</time>
+                </motion.li>
+              ) : e.was === "Fragt den Messeberater" ? (
+                <motion.li key={e.id} className="gespraech gespraech-agent" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+                  <span className="tag tag-agent">
+                    <HugeiconsIcon icon={Robot01Icon} size={13} strokeWidth={1.8} />
+                    Agent des Nutzers fragt
+                  </span>
+                  <p className="gespraech-text">{e.warum}</p>
+                  <time className="zahl protokoll-zeit">{zeit(e)}</time>
+                </motion.li>
+              ) : (
+                <motion.li key={e.id} className="protokoll-zeile" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
+                  <span className={`tag ${e.wer === "agent" ? "tag-agent" : "tag-mensch"}`}>
+                    <HugeiconsIcon icon={e.wer === "agent" ? Robot01Icon : UserIcon} size={13} strokeWidth={1.8} />
+                    {e.wer === "agent" ? "Agent" : "Mensch"}
+                  </span>
+                  <span className="protokoll-was">
+                    {e.was}
+                    {e.warum && <span className="protokoll-warum">„{e.warum}“</span>}
+                    {e.weg === "webmcp" && <span className="protokoll-weg">über WebMCP</span>}
+                  </span>
+                  <time className="zahl protokoll-zeit">{zeit(e)}</time>
+                </motion.li>
+              ),
+            )}
           </AnimatePresence>
         </ol>
       </div>

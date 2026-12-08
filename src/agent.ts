@@ -22,8 +22,10 @@ webmcpBereit.then(() =>
 export interface Eintrag {
   id: number
   zeit: Date
-  wer: "mensch" | "agent"
+  wer: "mensch" | "agent" | "berater"
   was: string
+  /** Antwort des Messeberaters (eigener Agent von messestand.now) */
+  berater?: { fragen: string[]; faq: { nr: number; frage: string; intern: boolean }[] }
   /** Begründung des Agenten, falls er eine mitgeschickt hat */
   warum?: string
   /** Über welchen Weg: Bedienelement oder WebMCP-Werkzeug */
