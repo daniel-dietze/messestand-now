@@ -485,8 +485,8 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
         beratungsVerlauf.push({ frage, antwort: r.antwort })
         protokolliere({ wer: "agent", weg: "webmcp", was: "Fragt den Messeberater", warum: frage.slice(0, 400) })
         protokolliere({ wer: "berater", was: r.antwort, berater: { fragen: r.fragen_an_nutzer ?? [], faq: (r as { faq?: { nr: number; frage: string; intern: boolean }[] }).faq ?? [] } })
-        const rueckfrage = r.fragen_an_nutzer[0] ? ` Rückfrage an dich: ${r.fragen_an_nutzer[0]}` : ""
-        s.melde(`Berater: ${r.antwort.length > 240 ? r.antwort.slice(0, 237) + "…" : r.antwort}${rueckfrage}`)
+        const satz = r.antwort.split(/(?<=[.!?])\s/)[0]
+        s.melde(`Berater: ${satz.length > 160 ? satz.slice(0, 157) + "…" : satz}`)
         return r
       },
     },
