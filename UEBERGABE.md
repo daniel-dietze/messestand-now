@@ -44,6 +44,7 @@ Fallstricke:
 - three.js und die WebMCP-Bibliothek laden nicht mehr im Start-Bundle (653 KB statt 1,36 MB).
 - WebMCP-Tools: stand_grundriss, moebel_verschieben, moebel_automatisch, marke_uebergeben, objekt_hinzufuegen, motive_erzeugen, blick_wechseln, angebot_formular_ausfuellen (füllt, schickt nie ab), objekt_entfernen; dazu snapshot/query/act aus dem UI SDK. Angebotsformular zusätzlich deklarativ ausgezeichnet (`toolname="angebot_anfordern"`).
 - Stand wird im Browser (IndexedDB) gespeichert, bis „Neu anfangen“.
+- Messeberater (seit 08.12.): WebMCP-Tool `messeberater_fragen` → n8n-Webhook `messestand-beratung` (gleicher Workflow, Knoten „Beratung …“) → lädt `public/wissen/messestand-beratung.md` und fragt Gemini. Antwort: `antwort`, `fragen_an_nutzer`, `vorschlaege`. Dauer 10–15 s. Erscheint als Meldung auf der Bühne und im Protokoll. Wissensbasis aus Recherche (Richtwerte, u. a. EXFAIR 2026) – Daniel muss sie gegenlesen.
 - Offen: Preis „Display 120″“ mit 3.900 € ist geschätzt, Daniel muss ihn prüfen.
 
 ## Gliederung des Vortrags (30 Min.)
