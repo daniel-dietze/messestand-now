@@ -4,16 +4,15 @@ Getestet am 08.12.2026 auf messestand.now. Der Agent braucht einen Browser mit W
 
 ## Prompt 1 – Stand und Berater
 
-> Öffne https://messestand.now. Ich bin von OnlineMarketing.de und plane einen Messestand für den Digital Bash. Übernimm unsere Marke von onlinemarketing.de. Wir brauchen einen großen Eckstand mit Bühne für Live-Talks und drei Sitzreihen. Frag den Messeberater der Seite, was er zu Größe, Bauweise und Ausstattung empfiehlt, setz um, was zu uns passt, und stell mir seine Rückfragen.
+> Öffne https://messestand.now. Ich bin von OnlineMarketing.de und plane einen Messestand für den Digital Bash. Übernimm unsere Marke von onlinemarketing.de. Wir brauchen einen großen Eckstand mit Bühne für Live-Talks und drei Sitzreihen. Frag den Messeberater der Seite, was er zu Größe, Bauweise und Ausstattung empfiehlt. Stell mir seine Rückfragen und schlag mir seine Empfehlungen vor, aber setz nichts davon ohne mein Okay um.
 
-Erwartet: Marke übernehmen (1–2 Min.), Eckstand mit Sitzreihen, `messeberater_fragen` (10–30 s). Im Test empfahl der Berater bei 70 m² Hybrid oder Individualbau, eine Kabine als Lager und mehr Spots; Rückfragen: Budget und Termin, einmalig oder mehrere Messen, Anzahl Personal.
+Erwartet: Marke übernehmen (1–2 Min.), Eckstand mit Sitzreihen, `messeberater_fragen` (10–30 s). Im Test empfahl der Berater bei 70 m² Hybrid oder Individualbau, eine Kabine als Lager und mehr Spots; Rückfragen: Budget und Termin, einmalig oder mehrere Messen, Anzahl Personal. Der Agent setzt die Empfehlungen erst nach deinem Okay um.
 
-## Prompt 2 – 3D-Modell
+## Prompt 2 – 3D-Modell: die Digital-Bash-Winkekatze
 
-> Budget etwa 40.000 Euro, Termin 17. Juni, wir sind vier Leute am Stand, nur diese eine Messe. Wir haben ein Maskottchen als 3D-Modell: https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb – stell den Fuchs auf einen kleinen Sockel vorn zum Gang, wo er Aufmerksamkeit bekommt, nicht zu den Sitzreihen. Wenn die Ecke belegt ist, nimm den nächsten freien Platz vorn. Zeig mir dann den Stand auf Augenhöhe aus dem Gang.
+> Budget etwa 40.000 Euro, Termin 17. Juni, wir sind vier Leute am Stand, nur diese eine Messe. Die Kabine brauchen wir nicht. Stell unser Maskottchen auf den Stand: die Digital-Bash-Katze, eine goldene Winkekatze, etwa 1,6 m hoch, mit einem Arm, der winkt. Bau sie aus einfachen Formen, wenn du kein Modell hast. Sie soll vorn an die Ecke zum Gang, wo sie Aufmerksamkeit bekommt, nicht zu den Sitzreihen. Zeig mir dann den Stand auf Augenhöhe aus dem Gang.
 
-Erwartet: `objekt_hinzufuegen` mit GLB (Fuchs läuft animiert), `moebel_verschieben`, `blick_wechseln` augenhoehe. Im Test war die rechte Ecke durch den Zugang zum Vortragsbereich belegt; frei war vorn bei x 2,2 / z 2,8.
-Modell: „Fox“ aus den Khronos glTF Sample Assets (CC BY 4.0).
+Erwartet: `objekt_hinzufuegen` mit Formen (Körper, Kopf, Ohren, Augen, Pfote) und einer Pendelbewegung für den Arm, dann `moebel_verschieben` und `blick_wechseln` augenhoehe. Ist die Ecke durch Laufwege belegt, sucht der Agent den nächsten freien Platz vorn.
 
 ## Prompt 3 – Fachfrage, die nicht auf der Website steht
 

@@ -653,18 +653,28 @@ function Passant({ z, speed, phase, farbe, achse = "x" }: { z: number; speed: nu
 
 /* ---------------------------------------------------------------- Bausteine aus dem Grundriss */
 
-function Kabine({ h }: { h: number }) {
+function Kabine({ h, tex, farbe }: { h: number; tex: THREE.Texture | null; farbe: string }) {
+  // Außenflächen tragen dieselbe Markengrafik wie die Seitenwände, die Tür bleibt davor sichtbar
+  const flaeche = (pos: [number, number, number], rotY: number) => (
+    <mesh position={pos} rotation={[0, rotY, 0]}>
+      <planeGeometry args={[1.5, h]} />
+      {tex ? <meshStandardMaterial map={tex} roughness={0.85} /> : <meshStandardMaterial color={farbe} roughness={0.85} />}
+    </mesh>
+  )
   return (
     <group>
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[1.5, h, 1.5]} />
-        <meshStandardMaterial color="#E6E8EB" roughness={0.8} />
+        <meshStandardMaterial color={farbe} roughness={0.8} />
       </mesh>
-      <mesh position={[0.25, 1.05, 0.751]}>
+      {flaeche([0, h / 2, 0.752], 0)}
+      {flaeche([0.752, h / 2, 0], Math.PI / 2)}
+      {flaeche([-0.752, h / 2, 0], -Math.PI / 2)}
+      <mesh position={[0.25, 1.05, 0.756]}>
         <planeGeometry args={[0.85, 2.05]} />
-        <meshStandardMaterial color="#C9CDD2" roughness={0.6} />
+        <meshStandardMaterial color="#E6E8EB" roughness={0.6} />
       </mesh>
-      <mesh position={[0.55, 1.05, 0.76]}>
+      <mesh position={[0.55, 1.05, 0.765]}>
         <boxGeometry args={[0.03, 0.2, 0.02]} />
         <meshStandardMaterial color="#1b1e23" metalness={0.6} />
       </mesh>
@@ -1086,6 +1096,7 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
   const seitenT = t - WAND
   const texLinks = useGrafik({ ...marke, breite: seitenT, hoehe: h, motiv: c.motivLinks, art: "seite" })
   const texRechts = useGrafik({ ...marke, breite: seitenT, hoehe: h, motiv: c.motivRechts, art: "seite" })
+  const texKabine = useGrafik({ ...marke, breite: 1.5, hoehe: h, motiv: c.motivLinks ?? c.motivRechts ?? c.motivRueck, art: "seite" })
   const texFront = useGrafik({ ...marke, breite: 1.4, hoehe: 0.95, motiv: null, art: "front" })
   const texScreen = useGrafik({ ...marke, breite: 2.2, hoehe: 1.24, motiv: c.motivRueck ?? c.motivLinks ?? c.motivRechts, art: "screen" })
 
@@ -1182,7 +1193,7 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
       {/* Alle Teile aus dem Grundriss */}
       {l.teile.map((p, i) => (
         <Verschiebbar key={p.id} p={p} delay={0.6 + i * 0.04}>
-          {p.art === "kabine" && <Kabine h={h} />}
+          {p.art === "kabine" && <Kabine h={h} tex={texKabine} farbe={c.farbe1} />}
           {p.art === "stele" && (
             <group>
               <Stele h={steleH} vorne={texSteleVorn} hinten={texSteleHinten} />
