@@ -3,7 +3,7 @@
  * Sie tauchen nicht als Bedienelement auf, arbeiten aber mit demselben Zustand:
  * Grundriss lesen, Möbel verschieben, Marke übergeben, eigene 3D-Objekte hinzufügen.
  */
-import { BILDSTILE, istHex, motivFeld, wandListe, type Bildstil, type EigenesObjekt, type StandConfig } from "./config"
+import { BILDSTILE, BOEDEN, istHex, motivFeld, wandListe, type Bildstil, type EigenesObjekt, type StandConfig } from "./config"
 import { beratungFragen, ladeGoogleSchrift, motiveErzeugen, type MarkenInfo } from "./dienste"
 import { plane, pruefeVerschiebung } from "./layout"
 import { bruecke } from "./bruecke"
@@ -82,6 +82,7 @@ const TITEL: Record<string, string> = {
   angebot_formular_ausfuellen: "Angebotsformular ausgefüllt",
   objekt_entfernen: "3D-Objekt entfernt",
   messeberater_fragen: "Messeberater gefragt",
+  boden_waehlen: "Boden gewählt",
 }
 
 /** Stand ohne Bilddaten, damit die Anfrage an den Berater klein bleibt */
@@ -485,6 +486,27 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
         const rueckfrage = r.fragen_an_nutzer[0] ? ` Rückfrage an dich: ${r.fragen_an_nutzer[0]}` : ""
         s.melde(`Berater: ${r.antwort.length > 240 ? r.antwort.slice(0, 237) + "…" : r.antwort}${rueckfrage}`)
         return r
+      },
+    },
+    {
+      name: "boden_waehlen",
+      description:
+        "Wählt den Standboden: teppich-anthrazit, teppich-blau, teppich-sand, holz (Holzoptik goldbraun, warm und wertig, passt gut zu Gold-, Rot- und Gelbtönen), beton (Betonoptik) oder eigen (Teppich in Wunschfarbe, dann farbe als #RRGGBB angeben). Wähl einen Boden, der zur Marke passt und die Wände nicht überstrahlt.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          boden: { type: "string", enum: BOEDEN.map((b) => b.value) },
+          farbe: { type: "string", description: "Nur bei boden eigen: #RRGGBB" },
+        },
+        required: ["boden"],
+      },
+      execute: async (i) => {
+        const boden = BOEDEN.find((b) => b.value === i.boden)
+        if (!boden) return { ok: false, fehler: `boden muss eines davon sein: ${BOEDEN.map((b) => b.value).join(", ")}.` }
+        if (boden.value === "eigen" && !istHex(String(i.farbe ?? ""))) return { ok: false, fehler: "Bei boden eigen brauche ich farbe als #RRGGBB." }
+        s.aendere((alt) => ({ ...alt, boden: boden.value, bodenFarbe: boden.value === "eigen" ? String(i.farbe).toUpperCase() : alt.bodenFarbe }))
+        s.melde(`KI hat den Boden gewählt: ${boden.value === "eigen" ? `Teppich in ${String(i.farbe).toUpperCase()}` : boden.label}`)
+        return { ok: true, boden: boden.value, farbe: boden.value === "eigen" ? i.farbe : boden.color }
       },
     },
     {

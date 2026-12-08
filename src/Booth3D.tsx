@@ -1152,7 +1152,7 @@ function Stand({ c, nacht, l }: { c: StandConfig; nacht: boolean; l: Layout }) {
     <group>
       {/* Boden mit Alukante */}
       <Block pos={[0, 0.03, 0]} size={[b + 0.04, 0.06, t + 0.04]} color={ALU} metalness={0.7} roughness={0.35} />
-      <Block pos={[0, 0.032, 0]} size={[b - 0.02, 0.064, t - 0.02]} color={bodenHex(c.boden)} roughness={c.boden.startsWith("teppich") ? 1 : 0.5} />
+      <Block pos={[0, 0.032, 0]} size={[b - 0.02, 0.064, t - 0.02]} color={bodenHex(c.boden, c.bodenFarbe)} roughness={c.boden.startsWith("teppich") || c.boden === "eigen" ? 1 : 0.5} />
 
       {/* Wände */}
       <Block pos={[0, h / 2, -t / 2 + WAND / 2]} size={[b, h, WAND]} color="#F4F5F6" show={w.hinten} delay={0.15} />

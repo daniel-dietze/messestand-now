@@ -19,6 +19,7 @@ export function positionen(c: StandConfig): Position[] {
     },
   ]
   if (c.boden === "holz" || c.boden === "beton") out.push({ label: "Boden in Designoptik", betrag: flaeche * 18 })
+  if (c.boden === "eigen") out.push({ label: "Teppich in Wunschfarbe", betrag: flaeche * 9 })
   if (c.motivRueck && (w.hinten || c.typ === "insel")) out.push({ label: "Motivdruck Rückwand", betrag: 600 })
   if (c.motivLinks && w.links) out.push({ label: "Motivdruck Seitenwand links", betrag: 400 })
   if (c.motivRechts && w.rechts) out.push({ label: "Motivdruck Seitenwand rechts", betrag: 400 })

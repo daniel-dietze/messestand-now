@@ -603,6 +603,7 @@ export function Configurator({ c, set, marke, setMarke, neu }: { c: StandConfig;
           </RadioGroup>
           <p className="feld-hint">{BOEDEN.find((b) => b.value === c.boden)?.label}</p>
         </Field>
+        {c.boden === "eigen" && <FarbFeld label="Bodenfarbe" value={c.bodenFarbe ?? "#8A6A3F"} onChange={(v) => set("bodenFarbe", v)} />}
       </Schritt>
 
       <Schritt id="angebot" nr={6} zus={`${euro(p.von)} bis ${euro(p.bis)}`}>

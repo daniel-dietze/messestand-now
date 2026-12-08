@@ -69,6 +69,7 @@ const WERKZEUGE: Record<string, SchrittId> = {
   marke_uebergeben: "marke",
   motive_erzeugen: "motive",
   angebot_formular_ausfuellen: "angebot",
+  boden_waehlen: "licht",
 }
 export function schrittZuWerkzeug(name: string): SchrittId | null {
   return WERKZEUGE[name] ?? null

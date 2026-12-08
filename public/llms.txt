@@ -20,6 +20,8 @@
 - `angebot_formular_ausfuellen`: Trägt Name, E-Mail und Messe ins Angebotsformular ein. Abschicken macht der Mensch selbst.
 - `objekt_hinzufuegen`: Eigenes 3D-Objekt als GLB (https mit CORS oder data:-URL, bis 25 MB) oder aus einfachen Formen; optional `vitrine: true` für eine Glasvitrine nach Maß.
 - `objekt_entfernen`: Eigenes Objekt entfernen.
+- `boden_waehlen`: Standboden wählen (Teppich anthrazit, blau, sand, Holzoptik goldbraun, Betonoptik) oder `eigen` mit einer Wunschfarbe.
+- `objekt_hinzufuegen` mit `bauplan`: fertige Objekte von messestand.now, z. B. `/demo/winkekatze.json` (Digital-Bash-Winkekatze).
 - Dazu kommen die Bedienelemente der Seite (Vercel UI SDK), z. B. Standtyp, Maße, Möbelanzahl, Motive erzeugen (mit Bestätigung durch den Menschen).
 
 ## Links

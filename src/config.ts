@@ -1,6 +1,6 @@
 export type StandTyp = "reihe" | "eck" | "kopf" | "insel"
 export type Hoehe = "2.5" | "3" | "3.5"
-export type Boden = "teppich-blau" | "teppich-anthrazit" | "teppich-sand" | "holz" | "beton"
+export type Boden = "teppich-blau" | "teppich-anthrazit" | "teppich-sand" | "holz" | "beton" | "eigen"
 export type Grossbild = "keins" | "display" | "beamer"
 export type GrossbildPos = "rueckwand" | "seitenwand" | "stele"
 export type Bildstil = "marke" | "abstrakt" | "illustration" | "foto"
@@ -96,6 +96,8 @@ export interface StandConfig {
   licht: boolean
   spots: number
   boden: Boden
+  /** Eigene Bodenfarbe, wenn boden "eigen" ist */
+  bodenFarbe?: string | null
 }
 
 export const START: StandConfig = {
@@ -164,8 +166,9 @@ export const BOEDEN: { value: Boden; label: string; color: string }[] = [
   { value: "teppich-anthrazit", label: "Teppich anthrazit", color: "#3A4048" },
   { value: "teppich-blau", label: "Teppich blau", color: "#2B3BD6" },
   { value: "teppich-sand", label: "Teppich sand", color: "#CDBFA6" },
-  { value: "holz", label: "Holzoptik", color: "#B98E62" },
+  { value: "holz", label: "Holzoptik goldbraun", color: "#B98E62" },
   { value: "beton", label: "Betonoptik", color: "#A7ACB1" },
+  { value: "eigen", label: "Eigene Farbe", color: "#8A6A3F" },
 ]
 
 /** Schnellwahl für Markenfarben: Primär und Sekundär */
@@ -196,7 +199,8 @@ export function waende(typ: StandTyp) {
   }
 }
 
-export const bodenHex = (b: Boden) => BOEDEN.find((x) => x.value === b)!.color
+export const bodenHex = (b: Boden, eigen?: string | null) =>
+  b === "eigen" && eigen && istHex(eigen) ? eigen : (BOEDEN.find((x) => x.value === b) ?? BOEDEN[0]).color
 export const istHex = (s: string) => /^#[0-9a-f]{6}$/i.test(s.trim())
 
 export const BILDSTILE: { value: Bildstil; label: string }[] = [

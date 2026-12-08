@@ -25,11 +25,12 @@ Erwartet: Der Agent ruft `messeberater_fragen`. Antwort im Test: 6–10 Wochen S
 Alternative Fachfrage:
 > Unser Pokal ist zu groß für die Anreise. Kann messestand.now so etwas als Nachbau fürs Exponat fertigen, und wie lange dauert das?
 
-## Prompt 4 – Abschluss
+## Prompt 4 – Boden und Abschluss
 
-> Gut. Trag mich ins Angebotsformular ein: [Name], [E-Mail], Digital Bash, 17. Juni. Nicht abschicken, das mache ich selbst.
+> Wähl zum Schluss einen Boden, der zu unserer Marke passt. Dann trag mich ins Angebotsformular ein: [Name], [E-Mail], Digital Bash, 17. Juni. Nicht abschicken, das mache ich selbst.
 
-Erwartet: `angebot_formular_ausfuellen`, die Seite scrollt zum Formular, Abschicken bleibt beim Menschen.
+Erwartet: `boden_waehlen` mit `holz` (Holzoptik goldbraun, passt zu Gold und Rot der Katze und Marke), dann `angebot_formular_ausfuellen`. Abschicken bleibt beim Menschen.
+Variante: „Nimm einen Teppich in unserem Rot“ → `boden_waehlen` mit `eigen` und Farbe.
 
 ## Hinweise für die Bühne
 - Vorher einmal den Berater fragen, damit er „warm“ ist (erste Antwort teils 25–30 s).
