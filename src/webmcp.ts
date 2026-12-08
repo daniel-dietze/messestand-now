@@ -254,6 +254,7 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
         type: "object",
         properties: {
           name: { type: "string" },
+          bauplan: { type: "string", description: "Fertiger Bauplan von messestand.now, z. B. /demo/winkekatze.json (Digital-Bash-Winkekatze mit winkender Pfote). Dann sind Maße und Formen schon drin; x und z optional." },
           breite_m: { type: "number", minimum: 0.1, maximum: 6 },
           tiefe_m: { type: "number", minimum: 0.1, maximum: 6 },
           hoehe_m: { type: "number", minimum: 0.1, maximum: 3 },
@@ -298,11 +299,23 @@ export function registriereStandWerkzeuge(steuerung: Steuerung) {
           x: { type: "number", description: "optional: Wunschposition" },
           z: { type: "number" },
         },
-        required: ["name", "breite_m", "tiefe_m", "hoehe_m"],
+        required: [],
       },
       execute: async (i) => {
         const c = s.lies()
         if ((c.objekte ?? []).length >= 8) return { ok: false, fehler: "Es stehen schon 8 eigene Objekte auf dem Stand." }
+        // Bauplan: fertiges Objekt als JSON von dieser Seite, z. B. /demo/winkekatze.json
+        if (typeof i.bauplan === "string" && i.bauplan) {
+          const url = new URL(i.bauplan, location.href)
+          if (url.origin !== location.origin) return { ok: false, fehler: "Baupläne nur von messestand.now, z. B. /demo/winkekatze.json." }
+          const r = await fetch(url)
+          if (!r.ok) return { ok: false, fehler: `Bauplan nicht gefunden (${r.status}).` }
+          const plan = (await r.json()) as Record<string, unknown>
+          i = { ...plan, breite_m: plan.b, tiefe_m: plan.t, hoehe_m: plan.h, ...Object.fromEntries(Object.entries(i).filter(([k]) => k !== "bauplan")) }
+          if (!i.name) i.name = plan.name
+        }
+        if (!i.name || ![i.breite_m, i.tiefe_m, i.hoehe_m].every((v) => Number.isFinite(Number(v))))
+          return { ok: false, fehler: "Ohne bauplan brauche ich name, breite_m, tiefe_m und hoehe_m." }
         const o: EigenesObjekt = {
           id: `objekt-${Date.now().toString(36)}`,
           name: String(i.name).slice(0, 40),

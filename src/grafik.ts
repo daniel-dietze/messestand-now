@@ -107,6 +107,66 @@ function schriftVon(f: string | null) {
 }
 
 /** Zeichnet eine Grafik in Markenoptik und gibt sie als Textur zurück. */
+/**
+ * Bildschirm: immer eine eigene Illustration auf der Kontrastfarbe der Marke (farbe2),
+ * damit sich der Fernseher klar von der Wand mit dem Motiv abhebt.
+ */
+function bildschirm(g: CanvasRenderingContext2D, w: number, h: number, i: GrafikInput, logo: HTMLImageElement | null) {
+  const hell = helligkeitHex(i.farbe2) > 0.6
+  const tinte = hell ? "#15181D" : "#ffffff"
+  g.fillStyle = i.farbe2
+  g.fillRect(0, 0, w, h)
+  // Punktraster als ruhige Fläche
+  g.fillStyle = hell ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.1)"
+  const raster = Math.max(8, Math.round(h / 22))
+  for (let x = raster / 2; x < w; x += raster) for (let y = raster / 2; y < h; y += raster) g.fillRect(x, y, 2, 2)
+  // Illustration: großer Kreis in der Hauptfarbe, Bühnenbogen, Lichtkegel
+  const r = h * 0.42
+  const kx = w * 0.7
+  const ky = h * 0.55
+  g.fillStyle = i.farbe1
+  g.beginPath()
+  g.arc(kx, ky, r, 0, Math.PI * 2)
+  g.fill()
+  g.strokeStyle = tinte
+  g.lineWidth = Math.max(3, h * 0.018)
+  g.beginPath()
+  g.arc(kx, ky, r * 1.22, Math.PI * 1.05, Math.PI * 1.95)
+  g.stroke()
+  g.fillStyle = hell ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.22)"
+  g.beginPath()
+  g.moveTo(kx - r * 0.15, ky - r * 1.05)
+  g.lineTo(kx - r * 0.75, ky + r * 0.9)
+  g.lineTo(kx + r * 0.45, ky + r * 0.9)
+  g.closePath()
+  g.fill()
+  // Wellenlinie unten
+  g.strokeStyle = i.farbe1
+  g.lineWidth = Math.max(4, h * 0.03)
+  g.beginPath()
+  for (let x = 0; x <= w * 0.5; x += 4) {
+    const y = h * 0.82 + Math.sin((x / w) * Math.PI * 6) * h * 0.035
+    if (x === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  }
+  g.stroke()
+  // Marke links oben: Logo, sonst Firmenname
+  const text = i.firma.trim()
+  if (logo) zeigeLogo(g, logo, w * 0.24, h * 0.3, w * 0.36, h * 0.28, i.farbe2, false)
+  else if (text) {
+    let size = Math.round(h * 0.13)
+    g.font = `800 ${size}px ${schriftVon(i.schrift)}`
+    while (g.measureText(text).width > w * 0.42 && size > 12) {
+      size -= 2
+      g.font = `800 ${size}px ${schriftVon(i.schrift)}`
+    }
+    g.fillStyle = tinte
+    g.textAlign = "left"
+    g.textBaseline = "middle"
+    g.fillText(text, w * 0.06, h * 0.3)
+  }
+}
+
 export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
   const pxProM = i.art === "front" || i.art === "screen" ? 220 : 160
   const w = Math.max(64, Math.min(2048, Math.round(i.breite * pxProM)))
@@ -122,6 +182,14 @@ export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
     i.motiv ? ladeBild(i.motiv).catch(() => null) : null,
   ])
 
+  if (i.art === "screen") {
+    bildschirm(g, w, h, i, logo)
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 8
+    return t
+  }
+
   // Grund
   g.fillStyle = i.farbe1
   g.fillRect(0, 0, w, h)
@@ -132,7 +200,7 @@ export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
     grad.addColorStop(0.45, "rgba(0,0,0,0)")
     g.fillStyle = grad
     g.fillRect(0, 0, w, h)
-  } else if (i.art === "wand" || i.art === "screen" || i.art === "stele") {
+  } else if (i.art === "wand" || i.art === "stele") {
     // Ruhiger Verlauf und ein Akzentstreifen in der Sekundärfarbe
     const grad = g.createLinearGradient(0, 0, w, h)
     grad.addColorStop(0, "rgba(255,255,255,0.16)")
@@ -201,20 +269,6 @@ export async function zeichne(i: GrafikInput): Promise<THREE.CanvasTexture> {
       g.textAlign = "center"
       g.textBaseline = "middle"
       g.fillText(text, w / 2, h * 0.42)
-    }
-  } else if (i.art === "screen") {
-    if (!motiv) {
-      if (logo) zeigeLogo(g, logo, w / 2, h * 0.42, w * 0.45, h * 0.35, i.farbe1, false)
-      if (text) {
-        const size = Math.round(h * (logo ? 0.08 : 0.14))
-        g.font = `800 ${size}px ${schriftVon(i.schrift)}`
-        g.fillStyle = "#ffffff"
-        g.textAlign = "center"
-        g.textBaseline = "middle"
-        g.fillText(text, w / 2, logo ? h * 0.72 : h * 0.45)
-      }
-    } else if (logo) {
-      zeigeLogo(g, logo, w * 0.88, h * 0.12, w * 0.16, h * 0.12, i.farbe1, true)
     }
   }
 

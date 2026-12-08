@@ -6,13 +6,15 @@ Getestet am 08.12.2026 auf messestand.now. Der Agent braucht einen Browser mit W
 
 > Öffne https://messestand.now. Ich bin von OnlineMarketing.de und plane einen Messestand für den Digital Bash. Übernimm unsere Marke von onlinemarketing.de. Wir brauchen einen großen Eckstand mit Bühne für Live-Talks und drei Sitzreihen. Frag den Messeberater der Seite, was er zu Größe, Bauweise und Ausstattung empfiehlt. Stell mir seine Rückfragen und schlag mir seine Empfehlungen vor, aber setz nichts davon ohne mein Okay um.
 
+Der Stand startet neutral („Deine Firma“, Blau/Gelb). Erst die Domain macht ihn zu Digital Bash: Farben, Logo, Wandmotive, auf dem Fernseher eine Illustration auf der Kontrastfarbe.
+
 Erwartet: Marke übernehmen (1–2 Min.), Eckstand mit Sitzreihen, `messeberater_fragen` (10–30 s). Im Test empfahl der Berater bei 70 m² Hybrid oder Individualbau, eine Kabine als Lager und mehr Spots; Rückfragen: Budget und Termin, einmalig oder mehrere Messen, Anzahl Personal. Der Agent setzt die Empfehlungen erst nach deinem Okay um.
 
 ## Prompt 2 – 3D-Modell: die Digital-Bash-Winkekatze
 
-> Budget etwa 40.000 Euro, Termin 17. Juni, wir sind vier Leute am Stand, nur diese eine Messe. Die Kabine brauchen wir nicht. Stell unser Maskottchen auf den Stand: die Digital-Bash-Katze, eine goldene Winkekatze, etwa 1,6 m hoch, mit einem Arm, der winkt. Bau sie aus einfachen Formen, wenn du kein Modell hast. Sie soll vorn an die Ecke zum Gang, wo sie Aufmerksamkeit bekommt, nicht zu den Sitzreihen. Zeig mir dann den Stand auf Augenhöhe aus dem Gang.
+> Budget etwa 40.000 Euro, Termin 17. Juni, wir sind vier Leute am Stand, nur diese eine Messe. Stell unser Maskottchen auf den Stand, die Digital-Bash-Winkekatze. Den Bauplan hat messestand.now schon: /demo/winkekatze.json. Sie soll vorn an die Ecke zum Gang, wo sie Aufmerksamkeit bekommt, nicht zu den Sitzreihen. Zeig mir dann den Stand auf Augenhöhe aus dem Gang.
 
-Erwartet: `objekt_hinzufuegen` mit Formen (Körper, Kopf, Ohren, Augen, Pfote) und einer Pendelbewegung für den Arm, dann `moebel_verschieben` und `blick_wechseln` augenhoehe. Ist die Ecke durch Laufwege belegt, sucht der Agent den nächsten freien Platz vorn.
+Erwartet: `objekt_hinzufuegen` mit `bauplan: "/demo/winkekatze.json"` (goldene Katze, 2,6 m, Pfote winkt), danach `moebel_verschieben` an die Ecke und `blick_wechseln` augenhoehe. Ist die Ecke durch Laufwege belegt, sucht der Agent den nächsten freien Platz vorn.
 
 ## Prompt 3 – Fachfrage, die nicht auf der Website steht
 
