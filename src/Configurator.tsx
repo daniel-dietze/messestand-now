@@ -73,7 +73,7 @@ function Schritt({ id, nr, zus, children }: { id: SchrittId; nr: number; zus: st
   }, [notiz])
   return (
     <AccordionItem value={id} className="schritt" ref={box}>
-      <AccordionHeader className="schritt-h">
+      <AccordionHeader className="schritt-h" render={<h2 />}>
         <AccordionTrigger className="schritt-kopf">
           <span className="schritt-nr" aria-hidden="true">
             {nr}

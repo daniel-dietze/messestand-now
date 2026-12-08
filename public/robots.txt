@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Agentmap: https://messestand.now/.well-known/ard.json

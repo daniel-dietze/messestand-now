@@ -21,6 +21,13 @@
 - `objekt_entfernen`: Eigenes Objekt entfernen.
 - Dazu kommen die Bedienelemente der Seite (Vercel UI SDK), z. B. Standtyp, Maße, Möbelanzahl, Motive erzeugen (mit Bestätigung durch den Menschen).
 
+## Links
+
+- [Konfigurator](https://messestand.now/): 3D-Stand planen, Preisrahmen sofort
+- [Angebot anfordern](https://messestand.now/#angebot): Formular für das ausführliche Angebot
+- [Skill „Messestand planen“](https://messestand.now/skills/messestand-planen/SKILL.md): Ablauf für Agenten
+- [ARD-Manifest](https://messestand.now/.well-known/ard.json): Agentic Resource Discovery
+
 ## Koordinaten
 
 Mitte der Standfläche ist x = 0, z = 0. +x ist rechts, +z ist vorn zum Gang, Meter. `drehung_grad` 0 heißt: Vorderseite zeigt nach vorn.

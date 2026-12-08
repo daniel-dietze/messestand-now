@@ -250,6 +250,17 @@ function Hero({
   const reduce = useReducedMotion()
   const szene = VARIANTEN.find((v) => v.value === variante)!.szene
   const [blick, setBlick] = useState<Blick>("ueberblick")
+  // 3D erst nach dem ersten Bild laden, damit Text und Konfigurator sofort stehen
+  const [dreiD, setDreiD] = useState(false)
+  useEffect(() => {
+    const w = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void }
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setDreiD(true), { timeout: 1200 })
+      return () => w.cancelIdleCallback?.(id)
+    }
+    const t = window.setTimeout(() => setDreiD(true), 300)
+    return () => window.clearTimeout(t)
+  }, [])
   useEffect(() => {
     bruecke.blick = setBlick
     return () => {
@@ -261,7 +272,7 @@ function Hero({
       <KiSidebar offen={kiOffen} schliessen={() => setKiOffen(false)} />
       <div className="buehne">
         <Suspense fallback={<div className="h-full w-full" />}>
-          <Booth3D c={c} szene={szene} l={l} v={v} blick={blick} />
+          {dreiD && <Booth3D c={c} szene={szene} l={l} v={v} blick={blick} />}
         </Suspense>
         <motion.div
           className="hero-text"
@@ -411,20 +422,20 @@ function Angebot({ c }: { c: StandConfig }) {
           </div>
         </div>
 
-        <form className="formular" onSubmit={(e) => e.preventDefault()} noValidate>
+        <form className="formular" onSubmit={(e) => e.preventDefault()} noValidate toolname="angebot_anfordern" tooldescription="Ausführliches Angebot für den konfigurierten Messestand anfordern. Name, E-Mail und Messe nur mit Angaben eintragen, die der Mensch selbst gegeben hat. Abschicken macht der Mensch.">
           {status === "offen" || status === "fehler" ? (
             <>
               <Field className="flex flex-col gap-2">
                 <FieldLabel className="feld-label">Dein Name</FieldLabel>
-                <Input value={name} onValueChange={setName} autoComplete="name" className="textfeld" />
+                <Input value={name} onValueChange={setName} autoComplete="name" className="textfeld" name="name" toolparamdescription="Vor- und Nachname" />
               </Field>
               <Field className="flex flex-col gap-2">
                 <FieldLabel className="feld-label">E-Mail für das Angebot</FieldLabel>
-                <Input type="email" value={email} onValueChange={setEmail} autoComplete="email" className="textfeld" />
+                <Input type="email" value={email} onValueChange={setEmail} autoComplete="email" className="textfeld" name="email" toolparamdescription="E-Mail-Adresse für das Angebot" />
               </Field>
               <Field className="flex flex-col gap-2">
                 <FieldLabel className="feld-label">Messe und Termin, falls schon klar</FieldLabel>
-                <Input value={messe} onValueChange={setMesse} placeholder="z. B. Hannover Messe, April" className="textfeld" />
+                <Input value={messe} onValueChange={setMesse} placeholder="z. B. Hannover Messe, April" className="textfeld" name="messe" toolparamdescription="Messe und Termin, z. B. Hannover Messe, April" />
               </Field>
               {fehler && <p className="feld-fehler" role="alert">{fehler}</p>}
               {status === "fehler" && (

@@ -1290,6 +1290,37 @@ function Bildausschnitt() {
   return null
 }
 
+/**
+ * Zeichnet höchstens 30 Bilder pro Sekunde und nur, solange die Bühne sichtbar ist.
+ * Spart Hauptthread und Akku; Animationen laufen über delta weiter flüssig.
+ */
+function Takt({ fps = 30 }: { fps?: number }) {
+  const { invalidate, gl } = useThree()
+  useEffect(() => {
+    let sichtbar = true
+    const io = new IntersectionObserver(([e]) => {
+      sichtbar = e.isIntersecting
+    })
+    io.observe(gl.domElement)
+    let raf = 0
+    let zuletzt = 0
+    const schleife = (t: number) => {
+      raf = requestAnimationFrame(schleife)
+      if (!sichtbar || document.hidden) return
+      if (t - zuletzt >= 1000 / fps - 2) {
+        zuletzt = t
+        invalidate()
+      }
+    }
+    raf = requestAnimationFrame(schleife)
+    return () => {
+      cancelAnimationFrame(raf)
+      io.disconnect()
+    }
+  }, [invalidate, gl, fps])
+  return null
+}
+
 export type Blick = "ueberblick" | "augenhoehe" | "vorbeigehen"
 
 const AUGE = 1.65
@@ -1447,12 +1478,15 @@ export function Booth3D({ c, szene, l, v, blick = "ueberblick" }: { c: StandConf
   return (
     <Canvas
       shadows
-      dpr={[1, 2]}
+      dpr={[1, 1.5]}
+      frameloop="demand"
       camera={{ position: [7.5, 4.3, 10.5], fov: 34 }}
       gl={{ antialias: true, preserveDrawingBuffer: true }}
       resize={{ scroll: false }}
+      role="application"
       aria-label="3D-Ansicht deines Messestands. Ziehen zum Drehen."
     >
+      <Takt />
       <color attach="background" args={[szene.bg]} />
       <fog attach="fog" args={[szene.bg, 20, 38]} />
       <hemisphereLight args={["#ffffff", szene.halle, szene.hemi]} />
@@ -1460,7 +1494,7 @@ export function Booth3D({ c, szene, l, v, blick = "ueberblick" }: { c: StandConf
         position={[6, 10, 6]}
         intensity={szene.nacht ? 0.9 : 1.5}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-10}
         shadow-camera-right={10}
         shadow-camera-top={10}
