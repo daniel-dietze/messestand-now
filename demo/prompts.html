@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Demo-Dialoge · messestand.now · Digital Bash</title>
+<style>
+  :root { --bg: #0b0e13; --karte: #151a21; --linie: #262e39; --tinte: #eef1f5; --leise: #a4adb9; --gelb: #f5c431; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--tinte); font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.15; letter-spacing: -0.01em; }
+  .unter { margin: 0 0 28px; color: var(--leise); }
+  .dialog { display: grid; grid-template-columns: 44px 1fr; gap: 0 16px; padding: 20px; margin-bottom: 14px; background: var(--karte); border: 1px solid var(--linie); border-radius: 16px; }
+  .nr { grid-row: span 3; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--gelb); color: #141922; font-weight: 800; font-size: 18px; }
+  h2 { margin: 0 0 8px; font-size: 17px; }
+  .text { margin: 0 0 12px; white-space: pre-wrap; font-size: 16px; line-height: 1.55; }
+  .zeile { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { appearance: none; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--gelb); color: #141922; font: inherit; font-weight: 700; cursor: pointer; }
+  button:hover { filter: brightness(1.06); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  button[data-kopiert] { background: #3ccf6e; }
+  .hinweis { font-size: 13px; color: var(--leise); }
+  .felder { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 24px; }
+  .felder label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--leise); }
+  .felder input { min-width: 240px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--linie); background: var(--karte); color: var(--tinte); font: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Demo-Dialoge für messestand.now</h1>
+  <p class="unter">Digital-Bash-Stand auf dem OMR Festival. Der Reihe nach in eine neue Agent-Session kopieren.</p>
+
+  <div class="felder">
+    <label>Name fürs Formular <input id="name" value="Daniel Dietze" autocomplete="name" /></label>
+    <label>E-Mail fürs Formular <input id="email" type="email" placeholder="name@firma.de" autocomplete="email" /></label>
+  </div>
+
+  <div id="liste"></div>
+</main>
+
+<script>
+const DIALOGE = [
+  ["Stand und Marke", "Öffne https://messestand.now. Ich plane den Messestand von Digital Bash auf dem OMR Festival in Hamburg, 3. bis 5. Mai 2027. Übernimm unsere Marke von digitalbash.de. Wir brauchen einen Eckstand, 10 × 7 m, Wandhöhe 3 m, mit Bühne für Live-Talks und drei Sitzreihen mit 18 Stühlen.", "Marke kommt nach etwa 20 Sekunden aus dem Cache."],
+  ["Fachfrage an den Berater", "Die Talks werden gestreamt, auf der Bühne stehen zwei Speaker gleichzeitig. Frag den Messeberater von messestand.now, wie viele Lampen wir für die Bühne brauchen, damit die Speaker gut aussehen.", "Antwort aus FAQ #201: 6 Spots, 2 Flächenleuchten, Paket „Bühnenlicht“ 1.450 €."],
+  ["Licht, Winkekatze und Aufstellung", "Gut, dann nimm 12 Spots im Kranz. Stell unser Maskottchen auf, die Digital-Bash-Winkekatze, der Bauplan liegt bei messestand.now unter /demo/winkekatze.json. Räum vorn so auf: Theke vorn links (x −3,5 / z 2,95), ein Stehtisch vorn in der Mitte (x 0,8 / z 2,8), der zweite rechts an der offenen Seite (x 4,6 / z 0,7), die Pflanzen vorn (x −0,8 / z 2,8 und x 2,45 / z 3,05). Die Katze kommt danach vorn rechts an die Ecke zum Gang (x 3,9 / z 2,45).", "Reihenfolge zählt: erst Möbel umstellen, dann die Katze in die Ecke."],
+  ["Motive und Ansicht", "Lass die Wandmotive in unserem Markenstil malen, Thema „Digital Bash auf dem OMR Festival: Live-Talks und Netzwerken“. Zeig mir dann den Stand auf Augenhöhe aus dem Gang.", "Thema genau so lassen, dann kommen die Motive nach 20 Sekunden aus dem Cache."],
+  ["Projektfrage, die nicht auf der Website steht", "Wie lange läuft so ein Projekt bei messestand.now, bis wann müssen wir für das OMR Festival am 3. Mai bestellen, wie lange dauert ihr Aufbau bei unserer Größe, und was passiert, wenn das Event abgesagt wird?", "Antwort aus den internen FAQ: Laufzeit, 2 Tage Aufbau, Absage."],
+  ["Boden und Abschluss", "Nimm einen beigen Teppich. Dann trag mich ins Angebotsformular ein: {NAME}, {EMAIL}, OMR Festival Hamburg, 3. bis 5. Mai 2027. Nicht abschicken, das mache ich selbst.", "Name und E-Mail kommen aus den Feldern oben."],
+]
+
+const liste = document.getElementById("liste")
+const text = (t) => t
+  .replace("{NAME}", document.getElementById("name").value.trim() || "[Name]")
+  .replace("{EMAIL}", document.getElementById("email").value.trim() || "[E-Mail]")
+
+DIALOGE.forEach(([titel, prompt, hinweis], i) => {
+  const d = document.createElement("section")
+  d.className = "dialog"
+  d.innerHTML = `<div class="nr" aria-hidden="true">${i + 1}</div><h2>${i + 1}. ${titel}</h2><p class="text"></p><div class="zeile"><button type="button">Kopieren</button><span class="hinweis"></span></div>`
+  const p = d.querySelector(".text")
+  const zeigen = () => (p.textContent = text(prompt))
+  zeigen()
+  document.getElementById("name").addEventListener("input", zeigen)
+  document.getElementById("email").addEventListener("input", zeigen)
+  d.querySelector(".hinweis").textContent = hinweis
+  const b = d.querySelector("button")
+  b.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text(prompt))
+    } catch {
+      const r = document.createRange(); r.selectNodeContents(p)
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges()
+    }
+    b.textContent = "Kopiert"; b.dataset.kopiert = ""
+    setTimeout(() => { b.textContent = "Kopieren"; delete b.dataset.kopiert }, 1600)
+  })
+  liste.appendChild(d)
+})
+</script>
+</body>
+</html>
