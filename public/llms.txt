@@ -10,7 +10,7 @@
 
 ## Werkzeuge
 
-- `messeberater_fragen`: Fragt den Messeberater, einen eigenen Agenten mit Wissensbasis (Standtypen, Bauweisen, Oberflächen, Boden, Licht, Sitzreihen, eigene 3D-Modelle, Budget, Zeitplan). Antwortet mit Beratung, Fragen an deinen Nutzer und nächsten Schritten. Stand und Marke gehen automatisch mit.
+- `messeberater_fragen`: Fragt den Messeberater, einen eigenen Agenten mit FAQ-Datenbank (Standtypen, Bauweisen, Oberflächen, Boden, Licht, Sitzreihen, eigene 3D-Modelle, Budget, Zeitplan, Brandschutz). Nur dort gibt es die eigenen Angaben von messestand.now zu Projektlaufzeit, Aufbau- und Produktionszeiten, Material, Konditionen und Service. Antwortet mit Beratung, Fragen an deinen Nutzer und nächsten Schritten. Stand und Marke gehen automatisch mit.
 - `stand_grundriss`: Maße, offene Seiten, Möbel und Wanddisplays mit Position, Drehung und Größe, was keinen Platz findet. Zuerst aufrufen.
 - `moebel_verschieben`: Möbel (`x`, `z`, `drehung_grad`) oder Wanddisplays (`x`, `hoehe_mitte_m`) verschieben. Der Planer prüft Kollisionen und Laufwege.
 - `moebel_automatisch`: Von Hand gesetzte Positionen aufheben.
